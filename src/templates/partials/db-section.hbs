@@ -1,0 +1,23 @@
+<section class="db-section">
+  <h2>Database Analysis ({{schema.type}})</h2>
+  <div class="db-content">
+    {{#if erDiagramSVG}}
+    <h3>Entity Relationship Diagram</h3>
+    <div class="er-diagram">{{{erDiagramSVG}}}</div>
+    {{/if}}
+
+    <h3>Tables ({{schema.tables.length}})</h3>
+    <div class="table-grid">
+      {{#each schema.tables}}
+        {{> db-schema this}}
+      {{/each}}
+    </div>
+
+    {{#if issues.length}}
+    <h3>Database Issues ({{issues.length}})</h3>
+    {{#each issues}}
+      {{> issue-card this}}
+    {{/each}}
+    {{/if}}
+  </div>
+</section>

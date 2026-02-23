@@ -1,0 +1,10 @@
+<div class="file-detail">
+  <div class="file-header">
+    <span class="file-path">{{relativePath}}</span>
+    <span class="file-language">{{language}}</span>
+    <span class="file-issues">{{issues.length}} issues</span>
+  </div>
+  {{#each issues}}
+    {{> issue-card this}}
+  {{/each}}
+</div>

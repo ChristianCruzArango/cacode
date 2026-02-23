@@ -1,0 +1,21 @@
+{
+  "TypeScript": [
+    {
+      "name": "eslint-mcp",
+      "description": "ESLint linting and auto-fix via MCP",
+      "command": "npx",
+      "args": ["-y", "-p", "@eslint/mcp@latest", "mcp"],
+      "tags": ["linting", "best-practices", "javascript", "typescript"]
+    }
+  ],
+  "JavaScript": [
+    {
+      "name": "eslint-mcp",
+      "description": "ESLint linting and auto-fix via MCP",
+      "command": "npx",
+      "args": ["-y", "-p", "@eslint/mcp@latest", "mcp"],
+      "tags": ["linting", "best-practices", "javascript", "typescript"]
+    }
+  ],
+  "Python": []
+}

@@ -1,0 +1,22 @@
+<div class="issue-card" data-severity="{{severity}}" data-category="{{category}}">
+  <div class="issue-card-header">
+    <span class="severity-dot {{severity}}"></span>
+    <span class="issue-title">{{title}}</span>
+    <span class="issue-source">{{source}}</span>
+  </div>
+  <div class="issue-body">
+    <p class="issue-description">{{description}}</p>
+    {{#if suggestion}}
+    <div class="issue-suggestion">
+      <div class="issue-suggestion-label">Suggestion</div>
+      <p>{{suggestion}}</p>
+    </div>
+    {{/if}}
+    {{#if codeSnippet}}
+    <pre class="code-snippet">{{codeSnippet}}</pre>
+    {{/if}}
+    <div class="issue-location">
+      {{filePath}}{{#if startLine}}:{{startLine}}{{/if}}
+    </div>
+  </div>
+</div>

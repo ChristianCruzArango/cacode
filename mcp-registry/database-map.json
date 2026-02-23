@@ -1,0 +1,14 @@
+{
+  "postgresql": [
+    {
+      "name": "postgres-mcp",
+      "description": "PostgreSQL database analysis via MCP",
+      "command": "npx",
+      "args": ["-y", "-p", "@modelcontextprotocol/server-postgres", "mcp-server-postgres"],
+      "tags": ["database", "postgresql", "schema"]
+    }
+  ],
+  "mysql": [],
+  "mongodb": [],
+  "sqlite": []
+}

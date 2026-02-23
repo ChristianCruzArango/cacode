@@ -1,0 +1,18 @@
+<div class="table-card">
+  <div class="table-card-header">{{name}}</div>
+  <div class="table-card-body">
+    {{#each columns}}
+    <div class="column-row">
+      <span class="column-name">{{name}}</span>
+      <span>
+        <span class="column-type">{{type}}</span>
+        <span class="column-badges">
+          {{#if isPrimaryKey}}<span class="column-badge pk">PK</span>{{/if}}
+          {{#if isForeignKey}}<span class="column-badge fk">FK</span>{{/if}}
+          {{#if nullable}}<span class="column-badge nullable">NULL</span>{{/if}}
+        </span>
+      </span>
+    </div>
+    {{/each}}
+  </div>
+</div>

@@ -1,0 +1,74 @@
+import type { AnalysisCategory } from '../../types/index.js';
+import type { StaticRule } from './best-practices.js';
+
+export const CATEGORY: AnalysisCategory = 'rendering';
+
+export const DESCRIPTION = 'Analyzes UI code for rendering optimization issues, unnecessary re-renders, and performance bottlenecks.';
+
+export const STATIC_RULES: StaticRule[] = [
+  // ─── React / JSX ───
+  {
+    id: 'render-inline-function',
+    pattern: /(?:onClick|onChange|onSubmit|onBlur|onFocus)\s*=\s*\{\s*\(\s*\)\s*=>/,
+    title: 'Inline arrow function in JSX prop',
+    description: 'Inline functions create new references on each render, preventing memoization. Extract to useCallback.',
+    suggestion: 'Extract the handler: const handleClick = useCallback(() => { ... }, [deps]); then onClick={handleClick}.',
+    severity: 'info',
+    languages: ['TypeScript', 'JavaScript'],
+  },
+  {
+    id: 'render-inline-object',
+    pattern: /style\s*=\s*\{\s*\{/,
+    title: 'Inline style object in JSX',
+    description: 'Inline style objects create new references on each render. Extract to a constant or useMemo.',
+    suggestion: 'Move style outside component: const styles = { color: "red" }; or use useMemo().',
+    severity: 'info',
+    languages: ['TypeScript', 'JavaScript'],
+  },
+  {
+    id: 'render-missing-key',
+    pattern: /\.map\s*\([^)]*\)\s*=>\s*(?:<\w+\s+(?!.*key\s*=))/,
+    title: 'Missing key prop in list rendering',
+    description: 'List items must have a unique key prop for efficient reconciliation.',
+    suggestion: 'Add a unique key: items.map(item => <Item key={item.id} ... />). Avoid using array index as key.',
+    severity: 'warning',
+    languages: ['TypeScript', 'JavaScript'],
+  },
+  {
+    id: 'render-large-useeffect',
+    pattern: /useEffect\s*\(\s*\(\)\s*=>\s*\{[\s\S]{500,}/,
+    title: 'Large useEffect body',
+    description: 'Large useEffect blocks are hard to maintain. Split into smaller, focused effects.',
+    suggestion: 'Split into multiple useEffect hooks, each handling one concern, with appropriate dependency arrays.',
+    severity: 'info',
+    languages: ['TypeScript', 'JavaScript'],
+  },
+  {
+    id: 'render-index-as-key',
+    pattern: /\.map\s*\(\s*\([^,)]*,\s*(\w+)\s*\).*key\s*=\s*\{\s*\1\s*\}/,
+    title: 'Array index used as key',
+    description: 'Using array index as key can cause issues with list reordering. Use a stable unique identifier.',
+    suggestion: 'Use a unique property from the data: key={item.id} instead of key={index}.',
+    severity: 'warning',
+    languages: ['TypeScript', 'JavaScript'],
+  },
+  // ─── Django Templates ───
+  {
+    id: 'render-django-no-cache',
+    pattern: /\{%\s*for\s+\w+\s+in\s+\w+\.objects\.all/,
+    title: 'Database query in Django template',
+    description: 'Running database queries directly in templates is slow and hard to optimize.',
+    suggestion: 'Move the query to the view and pass results via context: context["items"] = Item.objects.all().',
+    severity: 'warning',
+    languages: ['Python'],
+  },
+  {
+    id: 'render-django-unescaped',
+    pattern: /\{\{\s*\w+\s*\|\s*safe\s*\}\}/,
+    title: 'Unescaped template variable with |safe',
+    description: 'Using |safe disables auto-escaping. Ensure the content is trusted or sanitized.',
+    suggestion: 'Remove |safe filter if not needed, or sanitize the content with bleach.clean() before rendering.',
+    severity: 'warning',
+    languages: ['Python'],
+  },
+];

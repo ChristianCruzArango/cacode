@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CACode Report - {{timestamp}}</title>
+  <style>{{{styles}}}</style>
+</head>
+<body>
+  <button class="theme-toggle" title="Toggle theme">☀️ Light</button>
+
+  <div class="container">
+    {{> header}}
+    {{> summary}}
+
+    {{#each categories}}
+      {{> category this}}
+    {{/each}}
+
+    {{#if dbAnalysis}}
+      {{> db-section dbAnalysis}}
+    {{/if}}
+
+    {{> footer}}
+  </div>
+
+  <script>{{{script}}}</script>
+</body>
+</html>
