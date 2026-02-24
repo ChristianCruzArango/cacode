@@ -41,9 +41,21 @@ body {
   min-height: 100vh;
 }
 .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
-.report-header { text-align: center; padding: 48px 24px; border-bottom: 1px solid var(--border-color); margin-bottom: 32px; }
-.report-header h1 { font-size: 2rem; margin-bottom: 8px; }
-.report-header .subtitle { color: var(--text-secondary); font-size: 0.95rem; }
+.report-header { padding: 32px; border: 1px solid var(--border-color); border-radius: var(--radius); background: var(--bg-secondary); margin-bottom: 32px; }
+.header-top { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+.header-top h1 { font-size: 1.8rem; margin: 0; }
+.header-project { font-size: 1rem; color: var(--accent-blue); background: rgba(88,166,255,0.1); padding: 4px 14px; border-radius: 20px; font-weight: 600; }
+.header-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; padding: 16px 0; border-top: 1px solid var(--border-color); border-bottom: 1px solid var(--border-color); }
+.meta-item { display: flex; flex-direction: column; gap: 2px; }
+.meta-label { font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+.meta-value { font-size: 0.9rem; color: var(--text-primary); }
+.header-tags { display: flex; gap: 24px; padding-top: 16px; flex-wrap: wrap; }
+.tag-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tag-group-label { font-size: 0.8rem; color: var(--text-muted); font-weight: 600; }
+.tag { display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px; border-radius: 14px; font-size: 0.8rem; font-weight: 500; }
+.tag-lang { background: rgba(88,166,255,0.1); color: var(--accent-blue); }
+.tag-lang .tag-pct { opacity: 0.7; font-size: 0.7rem; }
+.tag-framework { background: rgba(188,140,255,0.15); color: var(--accent-purple); font-weight: 600; }
 .score-section { display: flex; align-items: center; justify-content: center; gap: 48px; margin: 32px 0; flex-wrap: wrap; }
 .donut-container { position: relative; width: 200px; height: 200px; }
 .donut-container svg { width: 100%; height: 100%; transform: rotate(-90deg); }

@@ -1,0 +1,53 @@
+{
+  "Angular": [
+    {
+      "name": "angular-cli-mcp",
+      "description": "Angular official MCP server - schematics, CLI tools, and best practices",
+      "command": "npx",
+      "args": ["-y", "@angular/cli", "mcp"],
+      "tags": ["angular", "best-practices", "framework", "schematics"]
+    }
+  ],
+  "React": [],
+  "Next.js": [
+    {
+      "name": "next-devtools-mcp",
+      "description": "Next.js DevTools MCP by Vercel - routing, performance, and build analysis",
+      "command": "npx",
+      "args": ["-y", "next-devtools-mcp@latest"],
+      "tags": ["nextjs", "vercel", "performance", "routing"]
+    }
+  ],
+  "Vue": [
+    {
+      "name": "vuetify-mcp",
+      "description": "Vuetify MCP server - component library best practices and usage",
+      "command": "npx",
+      "args": ["-y", "@vuetify/mcp"],
+      "tags": ["vue", "vuetify", "components", "ui"]
+    }
+  ],
+  "Svelte": [
+    {
+      "name": "svelte-mcp",
+      "description": "Svelte official MCP server - documentation, static analysis, and best practices",
+      "command": "npx",
+      "args": ["-y", "@sveltejs/mcp"],
+      "tags": ["svelte", "sveltekit", "framework", "best-practices"]
+    }
+  ],
+  "Express": [],
+  "NestJS": [],
+  "Laravel": [],
+  "Django": [],
+  "Symfony": [],
+  "Tailwind CSS": [
+    {
+      "name": "tailwindcss-mcp",
+      "description": "Tailwind CSS MCP server - utility classes, configuration, and best practices",
+      "command": "npx",
+      "args": ["-y", "tailwindcss-mcp-server"],
+      "tags": ["tailwindcss", "css", "styling", "utility"]
+    }
+  ]
+}

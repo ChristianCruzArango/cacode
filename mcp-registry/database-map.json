@@ -4,11 +4,58 @@
       "name": "postgres-mcp",
       "description": "PostgreSQL database analysis via MCP",
       "command": "npx",
-      "args": ["-y", "-p", "@modelcontextprotocol/server-postgres", "mcp-server-postgres"],
+      "args": ["-y", "@modelcontextprotocol/server-postgres"],
       "tags": ["database", "postgresql", "schema"]
+    },
+    {
+      "name": "prisma-mcp",
+      "description": "Prisma ORM MCP - schema analysis, migrations, and query optimization",
+      "command": "npx",
+      "args": ["-y", "prisma", "mcp"],
+      "tags": ["database", "prisma", "orm", "schema"]
     }
   ],
-  "mysql": [],
-  "mongodb": [],
-  "sqlite": []
+  "mysql": [
+    {
+      "name": "mysql-mcp",
+      "description": "MySQL database analysis via MCP - schema, queries, and optimization",
+      "command": "npx",
+      "args": ["-y", "@benborla29/mcp-server-mysql"],
+      "tags": ["database", "mysql", "schema"]
+    },
+    {
+      "name": "prisma-mcp",
+      "description": "Prisma ORM MCP - schema analysis, migrations, and query optimization",
+      "command": "npx",
+      "args": ["-y", "prisma", "mcp"],
+      "tags": ["database", "prisma", "orm", "schema"]
+    }
+  ],
+  "mongodb": [
+    {
+      "name": "mongodb-mcp",
+      "description": "MongoDB official MCP server - collections, queries, and aggregation analysis",
+      "command": "npx",
+      "args": ["-y", "mongodb-mcp-server@latest", "--readOnly"],
+      "tags": ["database", "mongodb", "nosql", "schema"]
+    }
+  ],
+  "sqlite": [
+    {
+      "name": "sqlite-mcp",
+      "description": "SQLite database analysis via MCP",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-sqlite"],
+      "tags": ["database", "sqlite", "schema"]
+    }
+  ],
+  "redis": [
+    {
+      "name": "redis-mcp",
+      "description": "Redis MCP server - cache analysis, key patterns, and memory optimization",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-redis"],
+      "tags": ["database", "redis", "cache", "nosql"]
+    }
+  ]
 }

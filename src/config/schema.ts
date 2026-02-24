@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
-const llmProviderSchema = z.enum(['anthropic', 'openai', 'ollama', 'gemini', 'claude-code']);
+const llmProviderSchema = z.enum([
+  'anthropic', 'openai', 'ollama', 'gemini', 'claude-code',
+  'openrouter', 'openai-compatible',
+]);
 
 const analysisCategorySchema = z.enum([
   'best-practices',
@@ -34,6 +37,39 @@ const analysisConfigSchema = z.object({
     'dist/**',
     'build/**',
     '.git/**',
+    'coverage/**',
+    '*.min.js',
+    '*.min.css',
+    'package-lock.json',
+    'yarn.lock',
+    'pnpm-lock.yaml',
+    'vendor/**',
+    'storage/**',
+    'public/build/**',
+    'public/vendor/**',
+    'public/hot',
+    'bootstrap/cache/**',
+    '.next/**',
+    '.nuxt/**',
+    '.svelte-kit/**',
+    '.angular/**',
+    'out/**',
+    'target/**',
+    'bin/**',
+    'obj/**',
+    '__pycache__/**',
+    '.venv/**',
+    'venv/**',
+    'tmp/**',
+    'temp/**',
+    'cache/**',
+    '.cache/**',
+    '.turbo/**',
+    '.idea/**',
+    '.vscode/**',
+    'composer.lock',
+    'Gemfile.lock',
+    'poetry.lock',
   ]),
   include: z.array(z.string()).default(['**/*']),
   concurrency: z.number().int().min(1).max(10).default(3),
@@ -68,6 +104,7 @@ const reportConfigSchema = z.object({
   openInBrowser: z.boolean().default(true),
   format: z.enum(['html', 'json']).default('html'),
   includeSourceCode: z.boolean().default(true),
+  language: z.enum(['en', 'es']).default('en'),
 });
 
 export const configSchema = z.object({

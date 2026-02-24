@@ -6,6 +6,8 @@ import type { ReportConfig } from '../config/types.js';
 import { logger } from '../utils/logger.js';
 import { REPORT_CSS } from './embedded-styles.js';
 import { REPORT_JS } from './embedded-scripts.js';
+import { getTranslations } from '../i18n/index.js';
+import type { Translations } from '../i18n/index.js';
 
 function getScoreColor(score: number): string {
   if (score >= 80) return '#3fb950';
@@ -14,11 +16,11 @@ function getScoreColor(score: number): string {
   return '#f85149';
 }
 
-function getScoreLabel(score: number): string {
-  if (score >= 80) return 'Excellent';
-  if (score >= 60) return 'Good';
-  if (score >= 40) return 'Fair';
-  return 'Needs Work';
+function getScoreLabel(score: number, t: Translations): string {
+  if (score >= 80) return t.scoreExcellent;
+  if (score >= 60) return t.scoreGood;
+  if (score >= 40) return t.scoreFair;
+  return t.scoreNeedsWork;
 }
 
 function generateDonutSVG(score: number): string {
@@ -111,43 +113,81 @@ function generateERDiagramSVG(schema: DatabaseSchema): string {
   return svg;
 }
 
-function buildHTML(report: AnalysisReport): string {
+function buildHTML(report: AnalysisReport, t: Translations, language: string): string {
   const css = REPORT_CSS;
   const js = REPORT_JS;
   const score = report.overallScore;
   const donut = generateDonutSVG(score);
   const scoreColor = getScoreColor(score);
-  const scoreLabel = getScoreLabel(score);
+  const scoreLabel = getScoreLabel(score, t);
 
   const criticals = report.issues.filter(i => i.severity === 'critical').length;
   const warnings = report.issues.filter(i => i.severity === 'warning').length;
   const infos = report.issues.filter(i => i.severity === 'info').length;
 
-  const categoriesHTML = report.categories.map(cat => buildCategoryHTML(cat)).join('');
-  const dbSectionHTML = report.dbAnalysis ? buildDBSectionHTML(report.dbAnalysis.schema, report.dbAnalysis.issues) : '';
+  const categoriesHTML = report.categories.map(cat => buildCategoryHTML(cat, t)).join('');
+  const dbSectionHTML = report.dbAnalysis ? buildDBSectionHTML(report.dbAnalysis.schema, report.dbAnalysis.issues, t) : '';
 
-  const timestamp = new Date(report.timestamp).toLocaleString();
-  const langsList = report.detection.languages.slice(0, 5).map(l => `${l.language} (${l.percentage}%)`).join(', ');
+  const timestamp = new Date(report.timestamp).toLocaleString(language === 'es' ? 'es-ES' : 'en-US');
+  const durationSec = (report.metadata.duration / 1000).toFixed(1);
+
+  // Extract clean project name from path
+  const projectName = path.basename(report.projectPath) || report.projectPath;
+
+  // Build language tags
+  const langTags = report.detection.languages.slice(0, 5).map(l =>
+    `<span class="tag tag-lang">${escapeHTML(l.language)} <span class="tag-pct">${l.percentage}%</span></span>`
+  ).join('');
+
+  // Build framework tags
+  const frameworkTags = report.detection.frameworks.map(f =>
+    `<span class="tag tag-framework">${escapeHTML(f.name)}</span>`
+  ).join('');
 
   // Build executive summary
-  const executiveSummaryHTML = buildExecutiveSummaryHTML(report);
+  const executiveSummaryHTML = buildExecutiveSummaryHTML(report, t);
 
   return `<!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="${language}" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CACode Report - ${timestamp}</title>
+  <title>${t.reportTitle} - ${projectName}</title>
   <style>${css}</style>
 </head>
 <body>
-  <button class="theme-toggle" title="Toggle theme">☀️ Light</button>
+  <button class="theme-toggle" title="Toggle theme">\u2600\uFE0F ${t.themeLight}</button>
 
   <div class="container">
     <header class="report-header">
-      <h1>CACode Report</h1>
-      <p class="subtitle">${report.projectPath} &middot; ${timestamp} &middot; ${report.metadata.provider}/${report.metadata.model}</p>
-      <p class="subtitle">Languages: ${langsList} &middot; ${report.metadata.analyzedFiles} files analyzed in ${(report.metadata.duration / 1000).toFixed(1)}s</p>
+      <div class="header-top">
+        <h1>${t.reportTitle}</h1>
+        <span class="header-project">${escapeHTML(projectName)}</span>
+      </div>
+      <div class="header-meta">
+        <div class="meta-item">
+          <span class="meta-label">${t.provider}</span>
+          <span class="meta-value">${report.metadata.provider}/${report.metadata.model}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">${t.date}</span>
+          <span class="meta-value">${timestamp}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">${t.files}</span>
+          <span class="meta-value">${report.metadata.analyzedFiles} ${t.filesAnalyzed} ${durationSec}s</span>
+        </div>
+      </div>
+      <div class="header-tags">
+        ${langTags ? `<div class="tag-group">
+          <span class="tag-group-label">${t.languages}</span>
+          ${langTags}
+        </div>` : ''}
+        ${frameworkTags ? `<div class="tag-group">
+          <span class="tag-group-label">${t.frameworks}</span>
+          ${frameworkTags}
+        </div>` : ''}
+      </div>
     </header>
 
     <!-- Score Section -->
@@ -162,7 +202,7 @@ function buildHTML(report: AnalysisReport): string {
       <div class="score-breakdown">
         ${report.categories.map(cat => `
           <div class="score-card">
-            <div class="category-name">${cat.category.replace('-', ' ')}</div>
+            <div class="category-name">${t.categoryNames[cat.category] ?? cat.category.replace('-', ' ')}</div>
             <div class="category-score" style="color: ${getScoreColor(cat.score)}">${cat.score}</div>
             <div class="category-bar">
               <div class="category-bar-fill" data-width="${cat.score}" style="width: 0%; background: ${getScoreColor(cat.score)}"></div>
@@ -174,9 +214,9 @@ function buildHTML(report: AnalysisReport): string {
 
     <!-- Summary Chips -->
     <div class="summary-chips">
-      <span class="chip critical">● ${criticals} Critical</span>
-      <span class="chip warning">● ${warnings} Warning</span>
-      <span class="chip info">● ${infos} Info</span>
+      <span class="chip critical">\u25CF ${criticals} ${t.critical}</span>
+      <span class="chip warning">\u25CF ${warnings} ${t.warning}</span>
+      <span class="chip info">\u25CF ${infos} ${t.info}</span>
     </div>
 
     <!-- Executive Summary -->
@@ -184,14 +224,14 @@ function buildHTML(report: AnalysisReport): string {
 
     <!-- Filters -->
     <div class="filters">
-      <button class="filter-btn" data-severity="critical">Critical</button>
-      <button class="filter-btn" data-severity="warning">Warning</button>
-      <button class="filter-btn" data-severity="info">Info</button>
+      <button class="filter-btn" data-severity="critical">${t.critical}</button>
+      <button class="filter-btn" data-severity="warning">${t.warning}</button>
+      <button class="filter-btn" data-severity="info">${t.info}</button>
       <span style="color: var(--text-muted); margin: 0 8px;">|</span>
       ${report.categories.map(cat => `
-        <button class="filter-btn" data-category="${cat.category}">${cat.category.replace('-', ' ')}</button>
+        <button class="filter-btn" data-category="${cat.category}">${t.categoryNames[cat.category] ?? cat.category.replace('-', ' ')}</button>
       `).join('')}
-      <input type="text" class="search-input" placeholder="Search issues...">
+      <input type="text" class="search-input" placeholder="${t.searchIssues}">
     </div>
 
     <!-- Categories -->
@@ -202,8 +242,8 @@ function buildHTML(report: AnalysisReport): string {
 
     <!-- Footer -->
     <footer class="report-footer">
-      <p>Generated by CACode v1.0.0</p>
-      <p>Provider: ${report.metadata.provider} &middot; Model: ${report.metadata.model}</p>
+      <p>${t.generatedBy}</p>
+      <p>${t.provider}: ${report.metadata.provider} &middot; ${t.model}: ${report.metadata.model}</p>
     </footer>
   </div>
 
@@ -212,7 +252,7 @@ function buildHTML(report: AnalysisReport): string {
 </html>`;
 }
 
-function buildExecutiveSummaryHTML(report: AnalysisReport): string {
+function buildExecutiveSummaryHTML(report: AnalysisReport, t: Translations): string {
   const issues = report.issues;
   const criticals = issues.filter(i => i.severity === 'critical');
   const warnings = issues.filter(i => i.severity === 'warning');
@@ -220,9 +260,8 @@ function buildExecutiveSummaryHTML(report: AnalysisReport): string {
   if (issues.length === 0) {
     return `
       <section class="executive-summary">
-        <h2>Executive Summary</h2>
-        <p class="summary-text">No issues were detected in the analyzed code. This could mean the code follows best practices,
-        or the analysis was limited to static rules only (no LLM provider was available).</p>
+        <h2>${t.executiveSummary}</h2>
+        <p class="summary-text">${t.noIssuesDetected}</p>
       </section>`;
   }
 
@@ -248,15 +287,33 @@ function buildExecutiveSummaryHTML(report: AnalysisReport): string {
   const insights: string[] = [];
 
   if (criticals.length > 0) {
-    insights.push(`<strong>${criticals.length}</strong> critical issue${criticals.length > 1 ? 's' : ''} require${criticals.length === 1 ? 's' : ''} immediate attention.`);
+    insights.push(t.criticalIssuesRequireAttention(criticals.length));
   }
   if (warnings.length > 0) {
-    insights.push(`<strong>${warnings.length}</strong> warning${warnings.length > 1 ? 's' : ''} should be reviewed and addressed.`);
+    insights.push(t.warningsShouldBeReviewed(warnings.length));
   }
 
   const worstCategory = report.categories.reduce((a, b) => a.score < b.score ? a : b);
   if (worstCategory.score < 80) {
-    insights.push(`<strong>${worstCategory.category.replace('-', ' ')}</strong> is the weakest area with a score of <strong>${worstCategory.score}/100</strong>.`);
+    const catName = t.categoryNames[worstCategory.category] ?? worstCategory.category.replace('-', ' ');
+    insights.push(t.weakestArea(catName, worstCategory.score));
+  }
+
+  // Static-only insights
+  if (report.metadata.provider === 'static-only') {
+    insights.push(`<em>${t.staticOnlySummary}</em>`);
+
+    // Framework-specific tips
+    const frameworks = report.detection.frameworks.map(f => f.name.toLowerCase());
+    if (frameworks.some(f => f === 'laravel')) {
+      insights.push(`<strong>${t.frameworkTipPrefix}:</strong> ${t.laravelStaticTip}`);
+    } else if (frameworks.some(f => f === 'angular')) {
+      insights.push(`<strong>${t.frameworkTipPrefix}:</strong> ${t.angularStaticTip}`);
+    } else if (frameworks.some(f => f === 'react' || f === 'next.js')) {
+      insights.push(`<strong>${t.frameworkTipPrefix}:</strong> ${t.reactStaticTip}`);
+    } else if (frameworks.some(f => f === 'django')) {
+      insights.push(`<strong>${t.frameworkTipPrefix}:</strong> ${t.djangoStaticTip}`);
+    }
   }
 
   // Sources breakdown
@@ -264,24 +321,24 @@ function buildExecutiveSummaryHTML(report: AnalysisReport): string {
   const sourceLLM = issues.filter(i => i.source === 'llm').length;
   const sourceMCP = issues.filter(i => i.source === 'mcp').length;
   let sourceText = '';
-  if (sourceRules > 0) sourceText += `${sourceRules} from static rules`;
-  if (sourceLLM > 0) sourceText += `${sourceText ? ', ' : ''}${sourceLLM} from LLM analysis`;
-  if (sourceMCP > 0) sourceText += `${sourceText ? ', ' : ''}${sourceMCP} from MCP tools`;
+  if (sourceRules > 0) sourceText += `${sourceRules} ${t.fromStaticRules}`;
+  if (sourceLLM > 0) sourceText += `${sourceText ? ', ' : ''}${sourceLLM} ${t.fromLLMAnalysis}`;
+  if (sourceMCP > 0) sourceText += `${sourceText ? ', ' : ''}${sourceMCP} ${t.fromMCPTools}`;
 
   return `
     <section class="executive-summary">
-      <h2>Executive Summary</h2>
+      <h2>${t.executiveSummary}</h2>
       <div class="summary-grid">
         <div class="summary-insights">
-          <h3>Key Findings</h3>
+          <h3>${t.keyFindings}</h3>
           <ul class="insights-list">
             ${insights.map(i => `<li>${i}</li>`).join('')}
           </ul>
-          ${sourceText ? `<p class="source-breakdown">Sources: ${sourceText}.</p>` : ''}
+          ${sourceText ? `<p class="source-breakdown">${t.sources}: ${sourceText}.</p>` : ''}
         </div>
         ${topIssuesHTML ? `
           <div class="summary-top-issues">
-            <h3>Top Critical Issues</h3>
+            <h3>${t.topCriticalIssues}</h3>
             ${topIssuesHTML}
           </div>
         ` : ''}
@@ -289,35 +346,35 @@ function buildExecutiveSummaryHTML(report: AnalysisReport): string {
     </section>`;
 }
 
-function buildCategoryHTML(cat: CategoryScore): string {
-  const categoryTitle = cat.category.replace('-', ' ').replace(/\b\w/g, l => l.toUpperCase());
+function buildCategoryHTML(cat: CategoryScore, t: Translations): string {
+  const categoryTitle = t.categoryNames[cat.category] ?? cat.category.replace('-', ' ').replace(/\b\w/g, l => l.toUpperCase());
 
   if (cat.issues.length === 0) {
     return `
     <section class="category-section" data-category="${cat.category}">
       <div class="category-header">
         <h2>
-          <span class="collapse-arrow">▼</span>
+          <span class="collapse-arrow">\u25BC</span>
           ${categoryTitle}
-          <span class="badge" style="background: ${getScoreColor(cat.score)}20; color: ${getScoreColor(cat.score)}">0 issues</span>
+          <span class="badge" style="background: ${getScoreColor(cat.score)}20; color: ${getScoreColor(cat.score)}">0 ${t.issues}</span>
         </h2>
         <span style="color: ${getScoreColor(cat.score)}; font-weight: 600">${cat.score}/100</span>
       </div>
       <div class="category-content">
-        <p class="no-issues-msg">No issues detected in this category.</p>
+        <p class="no-issues-msg">${t.noIssuesInCategory}</p>
       </div>
     </section>`;
   }
 
-  const issuesHTML = cat.issues.map(issue => buildIssueHTML(issue)).join('');
+  const issuesHTML = cat.issues.map(issue => buildIssueHTML(issue, t)).join('');
 
   return `
     <section class="category-section" data-category="${cat.category}">
       <div class="category-header">
         <h2>
-          <span class="collapse-arrow">▼</span>
+          <span class="collapse-arrow">\u25BC</span>
           ${categoryTitle}
-          <span class="badge" style="background: ${getScoreColor(cat.score)}20; color: ${getScoreColor(cat.score)}">${cat.issues.length} issues</span>
+          <span class="badge" style="background: ${getScoreColor(cat.score)}20; color: ${getScoreColor(cat.score)}">${cat.issues.length} ${t.issues}</span>
         </h2>
         <span style="color: ${getScoreColor(cat.score)}; font-weight: 600">${cat.score}/100</span>
       </div>
@@ -327,7 +384,7 @@ function buildCategoryHTML(cat: CategoryScore): string {
     </section>`;
 }
 
-function buildIssueHTML(issue: Issue): string {
+function buildIssueHTML(issue: Issue, t: Translations): string {
   return `
     <div class="issue-card" data-severity="${issue.severity}" data-category="${issue.category}">
       <div class="issue-card-header">
@@ -339,40 +396,40 @@ function buildIssueHTML(issue: Issue): string {
         <p class="issue-description">${escapeHTML(issue.description)}</p>
         ${issue.suggestion ? `
           <div class="issue-suggestion">
-            <div class="issue-suggestion-label">Suggestion</div>
+            <div class="issue-suggestion-label">${t.suggestion}</div>
             <p>${escapeHTML(issue.suggestion)}</p>
           </div>
         ` : ''}
         ${issue.codeSnippet ? `<pre class="code-snippet">${escapeHTML(issue.codeSnippet)}</pre>` : ''}
         <div class="issue-location">
           ${escapeHTML(issue.filePath)}${issue.startLine ? `:${issue.startLine}` : ''}
-          ${issue.tableName ? ` | Table: ${escapeHTML(issue.tableName)}` : ''}
+          ${issue.tableName ? ` | ${t.table}: ${escapeHTML(issue.tableName)}` : ''}
         </div>
       </div>
     </div>`;
 }
 
-function buildDBSectionHTML(schema: DatabaseSchema, issues: Issue[]): string {
+function buildDBSectionHTML(schema: DatabaseSchema, issues: Issue[], t: Translations): string {
   if (schema.tables.length === 0 && issues.length === 0) return '';
 
   const erDiagram = generateERDiagramSVG(schema);
   const tablesHTML = schema.tables.map(table => buildTableCardHTML(table)).join('');
-  const issuesHTML = issues.map(i => buildIssueHTML(i)).join('');
+  const issuesHTML = issues.map(i => buildIssueHTML(i, t)).join('');
 
   return `
     <section class="db-section">
-      <h2>Database Analysis (${schema.type})</h2>
+      <h2>${t.dbAnalysis} (${schema.type})</h2>
       <div class="db-content">
         ${erDiagram ? `
-          <h3 style="margin-bottom: 12px; color: var(--text-secondary)">Entity Relationship Diagram</h3>
+          <h3 style="margin-bottom: 12px; color: var(--text-secondary)">${t.dbERDiagram}</h3>
           <div class="er-diagram">${erDiagram}</div>
         ` : ''}
 
-        <h3 style="margin: 24px 0 12px; color: var(--text-secondary)">Tables (${schema.tables.length})</h3>
+        <h3 style="margin: 24px 0 12px; color: var(--text-secondary)">${t.dbTables} (${schema.tables.length})</h3>
         <div class="table-grid">${tablesHTML}</div>
 
         ${issues.length > 0 ? `
-          <h3 style="margin: 24px 0 12px; color: var(--text-secondary)">Database Issues (${issues.length})</h3>
+          <h3 style="margin: 24px 0 12px; color: var(--text-secondary)">${t.dbIssues} (${issues.length})</h3>
           ${issuesHTML}
         ` : ''}
       </div>
@@ -420,7 +477,9 @@ export async function generateReport(report: AnalysisReport, config: ReportConfi
     return jsonPath;
   }
 
-  const html = buildHTML(report);
+  const language = config.language ?? 'en';
+  const t = getTranslations(language);
+  const html = buildHTML(report, t, language);
   const htmlPath = path.join(outputDir, `report-${new Date().toISOString().slice(0, 10)}.html`);
   fs.writeFileSync(htmlPath, html, 'utf-8');
 

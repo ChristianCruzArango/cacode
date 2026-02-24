@@ -9,6 +9,7 @@ interface FrameworkSignature {
     file?: string;
     packageDep?: string;
     pythonDep?: string;
+    composerDep?: string;
     fileContent?: { file: string; pattern: RegExp };
   }[];
 }
@@ -65,6 +66,14 @@ const FRAMEWORK_SIGNATURES: FrameworkSignature[] = [
   { name: 'SQLAlchemy', language: 'Python', indicators: [
     { pythonDep: 'sqlalchemy' },
   ]},
+  // PHP
+  { name: 'Laravel', language: 'PHP', indicators: [
+    { file: 'artisan' },
+    { composerDep: 'laravel/framework' },
+  ]},
+  { name: 'Symfony', language: 'PHP', indicators: [
+    { composerDep: 'symfony/framework-bundle' },
+  ]},
 ];
 
 function readJsonSafe(filePath: string): Record<string, unknown> | null {
@@ -94,6 +103,18 @@ export function detectFrameworks(projectPath: string): FrameworkResult[] {
       const deps = pkgJson[key];
       if (deps && typeof deps === 'object') {
         Object.keys(deps as object).forEach(d => allDeps.add(d));
+      }
+    }
+  }
+
+  // Read composer.json for PHP deps
+  const composerJson = readJsonSafe(path.join(projectPath, 'composer.json'));
+  const composerDeps = new Set<string>();
+  if (composerJson) {
+    for (const key of ['require', 'require-dev']) {
+      const deps = composerJson[key];
+      if (deps && typeof deps === 'object') {
+        Object.keys(deps as object).forEach(d => composerDeps.add(d));
       }
     }
   }
@@ -130,6 +151,9 @@ export function detectFrameworks(projectPath: string): FrameworkResult[] {
         matches++;
       }
       if (ind.pythonDep && pythonDeps.has(ind.pythonDep)) {
+        matches++;
+      }
+      if (ind.composerDep && composerDeps.has(ind.composerDep)) {
         matches++;
       }
       if (ind.file && fs.existsSync(path.join(projectPath, ind.file))) {

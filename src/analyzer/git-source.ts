@@ -29,6 +29,8 @@ export interface GitSourceResult {
   isTemporary: boolean;
   repoUrl?: string;
   branch?: string;
+  /** When the user passes a single file instead of a directory */
+  singleFile?: string;
 }
 
 export async function resolveSource(input: string, branch?: string): Promise<GitSourceResult> {
@@ -38,6 +40,17 @@ export async function resolveSource(input: string, branch?: string): Promise<Git
     if (!fs.existsSync(resolved)) {
       throw new Error(`Path does not exist: ${resolved}`);
     }
+
+    // Check if it's a single file
+    const stat = fs.statSync(resolved);
+    if (stat.isFile()) {
+      return {
+        localPath: path.dirname(resolved),
+        isTemporary: false,
+        singleFile: resolved,
+      };
+    }
+
     return { localPath: resolved, isTemporary: false };
   }
 

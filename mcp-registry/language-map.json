@@ -4,7 +4,7 @@
       "name": "eslint-mcp",
       "description": "ESLint linting and auto-fix via MCP",
       "command": "npx",
-      "args": ["-y", "-p", "@eslint/mcp@latest", "mcp"],
+      "args": ["-y", "@eslint/mcp@latest"],
       "tags": ["linting", "best-practices", "javascript", "typescript"]
     }
   ],
@@ -13,7 +13,7 @@
       "name": "eslint-mcp",
       "description": "ESLint linting and auto-fix via MCP",
       "command": "npx",
-      "args": ["-y", "-p", "@eslint/mcp@latest", "mcp"],
+      "args": ["-y", "@eslint/mcp@latest"],
       "tags": ["linting", "best-practices", "javascript", "typescript"]
     }
   ],

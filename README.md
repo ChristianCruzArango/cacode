@@ -93,6 +93,9 @@ ANTHROPIC_API_KEY=sk-ant-xxxxxxxxxxxxxxxxxxxx
 # Google Gemini
 # GEMINI_API_KEY=AIxxxxxxxxxxxxxxxxxxxxx
 
+# OpenRouter (200+ models with one key / 200+ modelos con una key)
+# OPENROUTER_API_KEY=sk-or-xxxxxxxxxxxxxxxxxxxx
+
 # Ollama - No API key needed / No necesita API key
 # Just run: ollama serve
 ```
@@ -127,11 +130,10 @@ npm install -g cacode
 cacode init --global
 # Edit ~/.cacode/.env with your API key
 
-# 3. Analyze any project
-cacode analyze ./my-project
-
-# Or analyze a GitHub repo directly
-cacode analyze https://github.com/user/repo.git
+# 3. Analyze any project (3 modes)
+cacode analyze ./my-project                          # Local project
+cacode analyze https://github.com/user/repo.git      # Git repository
+cacode analyze ./src/controllers/auth.ts             # Single file
 
 # The report opens automatically in your browser
 ```
@@ -146,11 +148,10 @@ npm install -g cacode
 cacode init --global
 # Edita ~/.cacode/.env con tu API key
 
-# 3. Analiza cualquier proyecto
-cacode analyze ./mi-proyecto
-
-# O analiza un repositorio de GitHub directamente
-cacode analyze https://github.com/user/repo.git
+# 3. Analiza lo que necesites (3 modos)
+cacode analyze ./mi-proyecto                         # Proyecto local
+cacode analyze https://github.com/user/repo.git      # Repositorio Git
+cacode analyze ./src/controllers/auth.ts             # Archivo individual
 
 # El reporte se abre automaticamente en tu navegador
 ```
@@ -180,29 +181,34 @@ cacode init --global --force
 
 ### `cacode analyze [path]`
 
-Main command. Analyzes a local project or a remote Git repository.
+Main command. Analyzes a local project, a remote Git repository, or a single file.
 
-Comando principal. Analiza un proyecto local o un repositorio Git remoto.
+Comando principal. Analiza un proyecto local, un repositorio Git remoto, o un archivo individual.
 
 ```bash
-# Analyze current directory / Analizar directorio actual
-cacode analyze
+# ── Local project / Proyecto local ──
+cacode analyze                     # Current directory / Directorio actual
+cacode analyze ./my-project        # Specific path / Ruta especifica
 
-# Analyze a specific path / Analizar una ruta especifica
-cacode analyze ./my-project
-
-# Analyze a Git repository / Analizar un repositorio Git
+# ── Git repository / Repositorio Git ──
 cacode analyze https://github.com/user/repo.git
-
-# Analyze a specific branch / Analizar una rama especifica
 cacode analyze https://github.com/user/repo.git --branch develop
+
+# ── Single file / Archivo individual ──
+cacode analyze ./src/auth/login.ts
+cacode analyze ./app/Http/Controllers/UserController.php
+cacode analyze C:\Projects\my-app\src\index.js
 ```
+
+**Single file mode** runs a fast, focused analysis on just one file. Perfect for quick reviews during development. It detects the project context (language, framework) from the parent directory but only analyzes the specified file.
+
+**El modo archivo individual** ejecuta un analisis rapido y enfocado en un solo archivo. Perfecto para revisiones rapidas durante el desarrollo. Detecta el contexto del proyecto (lenguaje, framework) desde el directorio padre pero solo analiza el archivo especificado.
 
 **Options / Opciones:**
 
 | Option / Opcion | Description (EN) | Descripcion (ES) |
 |---|---|---|
-| `--provider <name>` | LLM provider: `anthropic`, `openai`, `ollama`, `gemini` | Proveedor LLM: `anthropic`, `openai`, `ollama`, `gemini` |
+| `--provider <name>` | LLM provider: `anthropic`, `openai`, `gemini`, `ollama`, `openrouter`, `openai-compatible`, `claude-code` | Proveedor LLM |
 | `--model <model>` | LLM model to use | Modelo LLM a usar |
 | `--config <path>` | Path to `.cacode.yml` | Ruta al archivo `.cacode.yml` |
 | `--output <dir>` | Output directory for reports | Directorio de salida para reportes |
@@ -213,6 +219,7 @@ cacode analyze https://github.com/user/repo.git --branch develop
 | `--format <fmt>` | Output format: `html` or `json` | Formato de salida: `html` o `json` |
 | `--since <ref>` | Only analyze files changed since git ref | Solo analizar archivos cambiados desde ref de git |
 | `--branch <branch>` | Git branch to clone (remote repos) | Rama de git a clonar (repos remotos) |
+| `--lang <lang>` | Report language: `en` or `es` | Idioma del reporte: `en` o `es` |
 
 ### `cacode registry`
 
@@ -399,19 +406,59 @@ GEMINI_API_KEY=AI...
 cacode analyze . --provider gemini --model gemini-pro
 ```
 
+### OpenRouter (access 200+ models / acceso a 200+ modelos)
+
+Use any model from [OpenRouter](https://openrouter.ai/) (Anthropic, OpenAI, Meta, Mistral, etc.) with a single API key.
+
+Usa cualquier modelo de [OpenRouter](https://openrouter.ai/) (Anthropic, OpenAI, Meta, Mistral, etc.) con una sola API key.
+
+```env
+# ~/.cacode/.env
+OPENROUTER_API_KEY=sk-or-...
+```
+
+```bash
+cacode analyze . --provider openrouter --model anthropic/claude-sonnet-4
+cacode analyze . --provider openrouter --model openai/gpt-4o
+cacode analyze . --provider openrouter --model meta-llama/llama-3-70b
+```
+
+### OpenAI-Compatible (custom endpoints / endpoints personalizados)
+
+Use any API that follows the OpenAI format (LM Studio, vLLM, Azure OpenAI, etc.).
+
+Usa cualquier API que siga el formato OpenAI (LM Studio, vLLM, Azure OpenAI, etc.).
+
+```env
+# ~/.cacode/.env
+OPENAI_COMPATIBLE_API_KEY=your-key
+```
+
+```yaml
+# ~/.cacode/.cacode.yml
+llm:
+  provider: openai-compatible
+  model: my-custom-model
+  baseUrl: http://localhost:8080/v1
+```
+
 ### Auto-detection / Auto-deteccion
 
-The provider is auto-detected from the model name if `--provider` is not specified:
+The provider is auto-detected from the API key in your `.env` if `--provider` is not specified:
 
-El proveedor se detecta automaticamente del nombre del modelo si no se especifica `--provider`:
+El proveedor se auto-detecta desde la API key en tu `.env` si no se especifica `--provider`:
 
-| Model prefix / Prefijo | Provider detected / Proveedor detectado |
-|---|---|
-| `claude*`, `anthropic*` | Anthropic (API key) |
-| `gpt*`, `o1*`, `o3*` | OpenAI |
-| `llama*`, `mistral*`, `codellama*`, `deepseek*` | Ollama |
-| `gemini*` | Gemini |
-| `sonnet`, `opus`, `haiku` | Claude Code (when using `--provider claude-code`) |
+| API Key / Variable | Provider detected / Proveedor detectado | Default model / Modelo default |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | Anthropic | claude-sonnet-4-20250514 |
+| `OPENAI_API_KEY` | OpenAI | gpt-4o |
+| `GEMINI_API_KEY` | Gemini | gemini-pro |
+| `OPENROUTER_API_KEY` | OpenRouter | anthropic/claude-sonnet-4 |
+| (none - Claude Code installed) | Claude Code CLI | sonnet |
+
+Priority order: Anthropic > OpenAI > Gemini > OpenRouter > Claude Code CLI
+
+Orden de prioridad: Anthropic > OpenAI > Gemini > OpenRouter > Claude Code CLI
 
 ---
 
@@ -516,14 +563,53 @@ mcp:
 
 ---
 
+## Skills Integration / Integracion de Skills
+
+CACode automatically fetches community best practices from [skills.sh](https://skills.sh/) based on your detected frameworks and languages. These guidelines are injected into the LLM prompt for more accurate, framework-aware analysis.
+
+CACode obtiene automaticamente mejores practicas de la comunidad desde [skills.sh](https://skills.sh/) basandose en los frameworks y lenguajes detectados. Estas guias se inyectan en el prompt del LLM para un analisis mas preciso y consciente del framework.
+
+### How it works / Como funciona
+
+1. CACode detects your project's frameworks (React, Angular, Laravel, etc.)
+2. Resolves matching skills from the `skills-map.json` registry
+3. Fetches skill content (markdown best practices) from GitHub
+4. Injects them as LLM context alongside MCP results and framework knowledge
+
+### Available skills / Skills disponibles
+
+| Framework | Skills |
+|---|---|
+| React / Next.js | `vercel-react-best-practices`, `next-best-practices` |
+| Angular | `angular-component`, `angular-signals` |
+| Vue | `vue-best-practices`, `vue-pinia-best-practices`, `vue-testing-best-practices` |
+| Svelte | `svelte5-best-practices` |
+| NestJS | `nestjs-best-practices` (architecture, security, database, performance) |
+| Laravel | `laravel-specialist` (Eloquent, routing, queues) |
+| Express | `nodejs-backend-patterns` |
+| Django | `python-design-patterns`, `python-performance-optimization` |
+| TypeScript | `vercel-composition-patterns` |
+| Python | `python-anti-patterns`, `python-type-safety` |
+| Security | `secrets-management` |
+| Database | `postgresql-table-design`, `sql-optimization-patterns` |
+| Architecture | `architecture-patterns` |
+
+Skills are fetched from public GitHub repos and cached during analysis. No configuration needed.
+
+Los skills se obtienen de repos publicos de GitHub y se cachean durante el analisis. No necesita configuracion.
+
+---
+
 ## Git Remote Analysis / Analisis de Repositorios Git
 
-Analyze any public Git repository directly by URL. No need to clone manually.
+Analyze any public Git repository directly by URL. Just paste the GitHub (or GitLab/Bitbucket) link and CACode handles everything: cloning, analyzing, generating the report, and cleaning up.
 
-Analiza cualquier repositorio Git publico directamente por URL. No necesitas clonar manualmente.
+Analiza cualquier repositorio Git publico directamente por URL. Solo pega el enlace de GitHub (o GitLab/Bitbucket) y CACode se encarga de todo: clonar, analizar, generar el reporte y limpiar.
+
+### Supported URL formats / Formatos de URL soportados
 
 ```bash
-# GitHub
+# GitHub - HTTPS (with or without .git)
 cacode analyze https://github.com/user/repo.git
 cacode analyze https://github.com/user/repo
 
@@ -535,14 +621,106 @@ cacode analyze https://bitbucket.org/user/repo.git
 
 # Specific branch / Rama especifica
 cacode analyze https://github.com/user/repo.git --branch develop
+cacode analyze https://github.com/user/repo --branch feature/auth
 
 # SSH (requires SSH key configured / requiere clave SSH configurada)
 cacode analyze git@github.com:user/repo.git
 ```
 
-The repository is shallow-cloned to a temporary directory and automatically cleaned up after analysis.
+### How it works / Como funciona
 
-El repositorio se clona superficialmente a un directorio temporal y se limpia automaticamente despues del analisis.
+When you provide a Git URL instead of a local path, CACode runs the following process automatically:
+
+Cuando proporcionas una URL de Git en lugar de una ruta local, CACode ejecuta el siguiente proceso automaticamente:
+
+```
+cacode analyze https://github.com/user/repo.git
+                        │
+                        ▼
+           ┌────────────────────────┐
+           │  1. Detect Git URL     │  Recognizes GitHub, GitLab, Bitbucket
+           │     Detectar URL Git   │  URLs automatically (HTTPS or SSH)
+           └───────────┬────────────┘
+                       ▼
+           ┌────────────────────────┐
+           │  2. Shallow clone      │  git clone --depth 1 to temp directory
+           │     Clonar superficial │  Fast: only downloads latest commit
+           └───────────┬────────────┘
+                       ▼
+           ┌────────────────────────┐
+           │  3. Full analysis      │  Same pipeline as local projects:
+           │     Analisis completo  │  languages, MCP, LLM, DB, report
+           └───────────┬────────────┘
+                       ▼
+           ┌────────────────────────┐
+           │  4. Generate report    │  HTML report saved locally and
+           │     Generar reporte    │  opened in your browser
+           └───────────┬────────────┘
+                       ▼
+           ┌────────────────────────┐
+           │  5. Cleanup            │  Temporary clone deleted
+           │     Limpiar            │  automatically after analysis
+           └────────────────────────┘
+```
+
+### Step by step example / Ejemplo paso a paso
+
+**English:**
+
+```bash
+# 1. You find a GitHub project you want to review
+#    No need to fork, clone, or download anything
+
+# 2. Run CACode with the GitHub URL
+cacode analyze https://github.com/expressjs/express.git
+
+# 3. CACode will:
+#    - Clone the repo to a temp folder (fast shallow clone)
+#    - Detect languages (JavaScript 92%, etc.)
+#    - Search and connect MCP servers for detected frameworks
+#    - Analyze all source code files with the configured LLM
+#    - Generate an HTML report and open it in your browser
+#    - Delete the temp folder automatically
+
+# 4. Want a specific branch?
+cacode analyze https://github.com/expressjs/express.git --branch 5.x
+
+# 5. Want verbose output to see every step?
+cacode analyze https://github.com/user/repo --verbose
+```
+
+**Espanol:**
+
+```bash
+# 1. Encuentras un proyecto en GitHub que quieres revisar
+#    No necesitas hacer fork, clonar ni descargar nada
+
+# 2. Ejecuta CACode con la URL de GitHub
+cacode analyze https://github.com/expressjs/express.git
+
+# 3. CACode hara:
+#    - Clonar el repo a una carpeta temporal (clone superficial rapido)
+#    - Detectar lenguajes (JavaScript 92%, etc.)
+#    - Buscar y conectar MCP servers para los frameworks detectados
+#    - Analizar todos los archivos de codigo con el LLM configurado
+#    - Generar un reporte HTML y abrirlo en tu navegador
+#    - Eliminar la carpeta temporal automaticamente
+
+# 4. ¿Quieres una rama especifica?
+cacode analyze https://github.com/expressjs/express.git --branch 5.x
+
+# 5. ¿Quieres ver cada paso en detalle?
+cacode analyze https://github.com/user/repo --verbose
+```
+
+### Important notes / Notas importantes
+
+- **Public repos only** (unless you have SSH keys configured for private repos) / **Solo repos publicos** (a menos que tengas claves SSH configuradas para repos privados)
+- **Requires `git` installed** on your system / **Requiere `git` instalado** en tu sistema
+- Uses `--depth 1` (shallow clone) for speed — only the latest commit is downloaded / Usa `--depth 1` (clone superficial) para velocidad — solo se descarga el ultimo commit
+- Clone timeout is 2 minutes — large repos may need a good connection / El timeout del clone es 2 minutos — repos grandes pueden necesitar buena conexion
+- The temp folder is **always cleaned up**, even if the analysis fails / La carpeta temporal **siempre se limpia**, incluso si el analisis falla
+- The `--branch` flag works with branch names and tags / El flag `--branch` funciona con nombres de rama y tags
 
 ---
 
@@ -779,18 +957,47 @@ cacode analyze . --verbose
 Output / Salida:
 
 ```
-[1/7] Detectando lenguajes...     TypeScript (65%), Python (30%), SQL (5%)
-[2/7] Detectando base de datos... postgresql via .env (ORM: Prisma)
-[3/7] Buscando MCP servers...     3 encontrados
-[4/7] Instalando MCP servers...
-[5/7] Analizando codigo...        38 archivos recolectados
-[6/7] Analizando base de datos... 12 tablas, 8 relaciones, 15 indices
-[7/7] Generando reporte...        ./cacode-reports/report-2026-02-23.html
+✓ Usando openrouter API (anthropic/claude-sonnet-4) para analisis profundo
+[1/8] Detectando lenguajes...
+  ✓ Lenguajes: TypeScript (65%), Python (30%), SQL (5%)
+  ✓ Frameworks: NestJS, Prisma
+[2/8] Detectando base de datos...
+  ✓ postgresql via .env (ORM: Prisma)
+[3/8] Configurando MCP servers...
+  ✓ 2 MCP server(s) conectados
+[4/8] Ejecutando MCP skills...
+  ℹ MCP: 15 tool results + 3 resources obtenidos
+[5/8] Obteniendo skills de best practices...
+  ✓ 2 skills obtenidos de skills.sh
+[6/8] Analizando codigo...
+  ℹ 38 archivos de codigo recolectados
+[7/8] Analizando base de datos...
+  ✓ 12 tablas, 8 relaciones, 15 indices
+[8/8] Generando reporte...
+  ✓ Reporte: ./cacode-reports/report-2026-02-24.html
 
 Score: 72/100
 Critical: 3  Warning: 12  Info: 24
+```
 
-Abriendo reporte en el navegador...
+**Single file analysis / Analisis de archivo individual:**
+
+```bash
+cacode analyze ./src/auth/login.ts
+```
+
+```
+ℹ Archivo: login.ts
+[1/4] Detectando lenguajes...
+  ✓ Lenguajes: TypeScript (100%)
+  ✓ Frameworks: Express
+[2/4] Analizando codigo...
+  ℹ Archivo: login.ts (TypeScript, 2450 bytes)
+[3/4] Generando reporte...
+  ✓ Reporte: ./cacode-reports/report-2026-02-24.html
+
+Score: 68/100
+Critical: 1  Warning: 4  Info: 2
 ```
 
 ---
@@ -806,6 +1013,8 @@ Todas las variables van en `~/.cacode/.env`:
 | `ANTHROPIC_API_KEY` | Anthropic/Claude API key | API key de Anthropic/Claude |
 | `OPENAI_API_KEY` | OpenAI API key | API key de OpenAI |
 | `GEMINI_API_KEY` | Google Gemini API key | API key de Google Gemini |
+| `OPENROUTER_API_KEY` | OpenRouter API key (sk-or-...) | API key de OpenRouter |
+| `OPENAI_COMPATIBLE_API_KEY` | Custom OpenAI-compatible API key | API key para API compatible con OpenAI |
 | `DB_TYPE` | Database type: `postgresql`, `mysql`, `mongodb`, `sqlite` | Tipo de base de datos |
 | `DATABASE_URL` | Database connection string | String de conexion a BD |
 

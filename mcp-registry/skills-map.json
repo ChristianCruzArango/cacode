@@ -1,0 +1,188 @@
+{
+  "React": [
+    {
+      "name": "vercel-react-best-practices",
+      "repo": "vercel-labs/agent-skills",
+      "path": "skills/react-best-practices/SKILL.md",
+      "compiledPath": "skills/react-best-practices/AGENTS.md",
+      "description": "React and Next.js performance optimization guidelines by Vercel",
+      "tags": ["react", "nextjs", "performance", "best-practices"]
+    },
+    {
+      "name": "code-review-excellence",
+      "repo": "wshobson/agents",
+      "path": "plugins/code-quality/skills/code-review-excellence/SKILL.md",
+      "description": "Code review patterns and checklists",
+      "tags": ["code-review", "best-practices"]
+    }
+  ],
+  "Next.js": [
+    {
+      "name": "vercel-react-best-practices",
+      "repo": "vercel-labs/agent-skills",
+      "path": "skills/react-best-practices/SKILL.md",
+      "compiledPath": "skills/react-best-practices/AGENTS.md",
+      "description": "React and Next.js performance optimization guidelines by Vercel",
+      "tags": ["react", "nextjs", "performance", "best-practices"]
+    },
+    {
+      "name": "next-best-practices",
+      "repo": "vercel-labs/next-skills",
+      "path": "skills/next-best-practices/SKILL.md",
+      "description": "Next.js specific best practices - caching, SSR, routing",
+      "tags": ["nextjs", "ssr", "caching", "routing"]
+    }
+  ],
+  "Angular": [
+    {
+      "name": "angular-component",
+      "repo": "analogjs/angular-skills",
+      "path": "skills/angular-component/SKILL.md",
+      "description": "Angular component best practices and patterns",
+      "tags": ["angular", "components", "signals"]
+    },
+    {
+      "name": "angular-signals",
+      "repo": "analogjs/angular-skills",
+      "path": "skills/angular-signals/SKILL.md",
+      "description": "Angular Signals patterns and migration from RxJS",
+      "tags": ["angular", "signals", "reactivity"]
+    }
+  ],
+  "Vue": [
+    {
+      "name": "vue-best-practices",
+      "repo": "vuejs-ai/skills",
+      "path": "skills/vue-best-practices/SKILL.md",
+      "description": "Vue.js official best practices and patterns",
+      "tags": ["vue", "composition-api", "best-practices"]
+    },
+    {
+      "name": "vue-pinia-best-practices",
+      "repo": "vuejs-ai/skills",
+      "path": "skills/vue-pinia-best-practices/SKILL.md",
+      "description": "Pinia state management best practices",
+      "tags": ["vue", "pinia", "state-management"]
+    },
+    {
+      "name": "vue-testing-best-practices",
+      "repo": "vuejs-ai/skills",
+      "path": "skills/vue-testing-best-practices/SKILL.md",
+      "description": "Vue testing patterns and strategies",
+      "tags": ["vue", "testing", "vitest"]
+    }
+  ],
+  "Svelte": [
+    {
+      "name": "svelte5-best-practices",
+      "repo": "ejirocodes/agent-skills",
+      "path": "skills/svelte5-best-practices/SKILL.md",
+      "description": "Svelte 5 runes, snippets, and migration best practices",
+      "tags": ["svelte", "sveltekit", "runes"]
+    }
+  ],
+  "NestJS": [
+    {
+      "name": "nestjs-best-practices",
+      "repo": "kadajett/agent-nestjs-skills",
+      "path": "AGENTS.md",
+      "description": "NestJS architecture, security, database, and performance patterns",
+      "tags": ["nestjs", "architecture", "security", "database"]
+    }
+  ],
+  "Express": [
+    {
+      "name": "nodejs-backend-patterns",
+      "repo": "wshobson/agents",
+      "path": "plugins/node-development/skills/nodejs-backend-patterns/SKILL.md",
+      "description": "Node.js backend architecture and patterns",
+      "tags": ["nodejs", "express", "backend", "patterns"]
+    }
+  ],
+  "Laravel": [
+    {
+      "name": "laravel-specialist",
+      "repo": "jeffallan/claude-skills",
+      "path": "skills/laravel-specialist/SKILL.md",
+      "description": "Laravel 10+ architecture, Eloquent, routing, queues",
+      "tags": ["laravel", "php", "eloquent", "specialist"]
+    }
+  ],
+  "Django": [
+    {
+      "name": "python-design-patterns",
+      "repo": "wshobson/agents",
+      "path": "plugins/python-development/skills/python-design-patterns/SKILL.md",
+      "description": "Python design patterns applicable to Django",
+      "tags": ["python", "django", "design-patterns"]
+    },
+    {
+      "name": "python-performance-optimization",
+      "repo": "wshobson/agents",
+      "path": "plugins/python-development/skills/python-performance-optimization/SKILL.md",
+      "description": "Python performance optimization techniques",
+      "tags": ["python", "performance", "optimization"]
+    }
+  ],
+  "_common": {
+    "security": [
+      {
+        "name": "secrets-management",
+        "repo": "wshobson/agents",
+        "path": "plugins/security/skills/secrets-management/SKILL.md",
+        "description": "Secrets and credentials management patterns",
+        "tags": ["security", "secrets", "credentials"]
+      }
+    ],
+    "database": [
+      {
+        "name": "postgresql-table-design",
+        "repo": "wshobson/agents",
+        "path": "plugins/database/skills/postgresql-table-design/SKILL.md",
+        "description": "PostgreSQL table design and optimization",
+        "tags": ["postgresql", "database", "schema"]
+      },
+      {
+        "name": "sql-optimization-patterns",
+        "repo": "wshobson/agents",
+        "path": "plugins/database/skills/sql-optimization-patterns/SKILL.md",
+        "description": "SQL query optimization patterns",
+        "tags": ["sql", "performance", "optimization"]
+      }
+    ],
+    "architecture": [
+      {
+        "name": "architecture-patterns",
+        "repo": "wshobson/agents",
+        "path": "plugins/architecture/skills/architecture-patterns/SKILL.md",
+        "description": "Software architecture patterns and decision-making",
+        "tags": ["architecture", "patterns", "design"]
+      }
+    ],
+    "typescript": [
+      {
+        "name": "vercel-composition-patterns",
+        "repo": "vercel-labs/agent-skills",
+        "path": "skills/composition-patterns/SKILL.md",
+        "description": "TypeScript composition patterns for scalable code",
+        "tags": ["typescript", "composition", "patterns"]
+      }
+    ],
+    "python": [
+      {
+        "name": "python-anti-patterns",
+        "repo": "wshobson/agents",
+        "path": "plugins/python-development/skills/python-anti-patterns/SKILL.md",
+        "description": "Python anti-patterns to detect and fix",
+        "tags": ["python", "anti-patterns", "code-quality"]
+      },
+      {
+        "name": "python-type-safety",
+        "repo": "wshobson/agents",
+        "path": "plugins/python-development/skills/python-type-safety/SKILL.md",
+        "description": "Python type annotations and mypy patterns",
+        "tags": ["python", "typing", "type-safety"]
+      }
+    ]
+  }
+}

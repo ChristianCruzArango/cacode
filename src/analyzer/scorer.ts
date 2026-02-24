@@ -18,14 +18,17 @@ const SEVERITY_PENALTIES: Record<string, number> = {
 export function calculateCategoryScore(
   category: AnalysisCategory,
   issues: Issue[],
-  llmScore: number,
+  llmScore?: number,
 ): CategoryScore {
-  // Start from LLM score, apply penalties for issues found
+  // Base score: use LLM score if available, otherwise start at 100
+  const baseScore = (llmScore != null && !Number.isNaN(llmScore)) ? llmScore : 100;
+
+  // Apply penalties for issues found
   const totalPenalty = issues.reduce((sum, issue) => {
     return sum + (SEVERITY_PENALTIES[issue.severity] ?? 0);
   }, 0);
 
-  const adjustedScore = Math.max(0, Math.min(100, llmScore - totalPenalty));
+  const adjustedScore = Math.max(0, Math.min(100, baseScore - totalPenalty));
 
   return {
     category,

@@ -3,7 +3,7 @@ import { Option } from 'commander';
 export const providerOption = new Option(
   '--provider <provider>',
   'LLM provider to use',
-).choices(['anthropic', 'openai', 'ollama', 'gemini', 'claude-code']);
+).choices(['anthropic', 'openai', 'ollama', 'gemini', 'claude-code', 'openrouter', 'openai-compatible']);
 
 export const modelOption = new Option(
   '--model <model>',
@@ -54,3 +54,8 @@ export const branchOption = new Option(
   '--branch <branch>',
   'Git branch to clone when analyzing a remote repository',
 );
+
+export const langOption = new Option(
+  '--lang <language>',
+  'Report language (en = English, es = Spanish)',
+).choices(['en', 'es']);

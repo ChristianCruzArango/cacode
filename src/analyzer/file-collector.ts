@@ -73,6 +73,41 @@ function detectLanguageFromExt(filePath: string): string {
   return LANGUAGE_MAP[ext] ?? 'Other';
 }
 
+/**
+ * Collect a single file for analysis.
+ * Used when the user passes a file path instead of a directory.
+ */
+export function collectSingleFile(filePath: string): ProjectFile | null {
+  const absolutePath = path.resolve(filePath);
+
+  if (!fs.existsSync(absolutePath)) {
+    logger.warn(`File not found: ${absolutePath}`);
+    return null;
+  }
+
+  try {
+    const stat = fs.statSync(absolutePath);
+    if (!stat.isFile() || stat.size === 0) return null;
+
+    const content = fs.readFileSync(absolutePath, 'utf-8');
+    if (content.includes('\0')) {
+      logger.warn(`Binary file, cannot analyze: ${filePath}`);
+      return null;
+    }
+
+    return {
+      path: absolutePath,
+      relativePath: path.basename(absolutePath),
+      content,
+      language: detectLanguageFromExt(absolutePath),
+      size: stat.size,
+    };
+  } catch {
+    logger.warn(`Could not read file: ${filePath}`);
+    return null;
+  }
+}
+
 export async function collectFiles(
   projectPath: string,
   config: AnalysisConfig,

@@ -1,8 +1,8 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import type { LLMProvider, AnalysisRequest, AnalysisResponse, Issue } from '../../types/index.js';
-import { buildAnalysisPrompt } from '../prompt-builder.js';
+import type { LLMProvider, AnalysisRequest, AnalysisResponse, Issue, AnalysisCategory } from '../../types/index.js';
+import { buildAnalysisPrompt, buildFullAnalysisPrompt } from '../prompt-builder.js';
 import { RateLimiter } from '../rate-limiter.js';
-import { LLMError } from '../../utils/errors.js';
+import { LLMError, RateLimitError } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
 
 export class GeminiProvider implements LLMProvider {
@@ -25,7 +25,9 @@ export class GeminiProvider implements LLMProvider {
   }
 
   async analyze(request: AnalysisRequest): Promise<AnalysisResponse> {
-    const prompt = buildAnalysisPrompt(request.category, request.files, request.context);
+    const prompt = request.allCategories
+      ? buildFullAnalysisPrompt(request.allCategories, request.files, request.context)
+      : buildAnalysisPrompt(request.category, request.files, request.context);
 
     await this.rateLimiter.acquire(1);
 
@@ -46,10 +48,64 @@ export class GeminiProvider implements LLMProvider {
         throw new LLMError('Empty response from Gemini');
       }
 
-      return this.parseResponse(text, request.category);
+      return request.allCategories
+        ? this.parseMultiCategoryResponse(text, request.allCategories)
+        : this.parseResponse(text, request.category);
     } catch (err) {
       if (err instanceof LLMError) throw err;
-      throw new LLMError(`Gemini API error: ${(err as Error).message}`, err as Error);
+      const msg = (err as Error).message ?? '';
+      if (/rate.?limit|too many requests|429|quota/i.test(msg)) {
+        throw new RateLimitError('Gemini rate limit', err as Error);
+      }
+      throw new LLMError(`Gemini API error: ${msg}`, err as Error);
+    }
+  }
+
+  private parseMultiCategoryResponse(text: string, categories: AnalysisCategory[]): AnalysisResponse {
+    try {
+      const jsonMatch = text.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) return { issues: [], summary: '', score: 50 };
+
+      const parsed = JSON.parse(jsonMatch[0]);
+
+      if (Array.isArray(parsed.results)) {
+        const allIssues: Issue[] = [];
+        let totalScore = 0;
+        let scoreCount = 0;
+
+        for (const r of parsed.results) {
+          const cat = r.category as AnalysisCategory;
+          totalScore += Number(r.score) || 50;
+          scoreCount++;
+
+          for (const issue of r.issues ?? []) {
+            allIssues.push({
+              id: issue.id ?? `llm-${cat}-${allIssues.length}`,
+              category: categories.includes(cat) ? cat : 'best-practices',
+              severity: issue.severity ?? 'info',
+              title: issue.title ?? 'Issue',
+              description: issue.description ?? '',
+              suggestion: issue.suggestion ?? '',
+              filePath: issue.filePath ?? '',
+              startLine: issue.startLine,
+              endLine: issue.endLine,
+              codeSnippet: issue.codeSnippet,
+              source: 'llm',
+            });
+          }
+        }
+
+        return {
+          issues: allIssues,
+          summary: `Analyzed ${scoreCount} categories`,
+          score: scoreCount > 0 ? Math.round(totalScore / scoreCount) : 50,
+        };
+      }
+
+      return this.parseResponse(text, 'best-practices');
+    } catch {
+      logger.warn('Failed to parse multi-category Gemini response');
+      return { issues: [], summary: '', score: 50 };
     }
   }
 

@@ -139,10 +139,15 @@ export interface DatabaseAnalysisResult {
 export interface AnalysisRequest {
   files: ProjectFile[];
   category: AnalysisCategory;
+  /** When set, analyze ALL these categories in a single call (saves tokens). */
+  allCategories?: AnalysisCategory[];
   context: {
     detection: DetectionResult;
     dbSchema?: DatabaseSchema;
     mcpResults?: MCPToolResult[];
+    skills?: SkillContext[];
+    /** Report language — LLM will write issues in this language */
+    language?: string;
   };
 }
 
@@ -192,8 +197,15 @@ export interface MCPToolResult {
   filePath?: string;
 }
 
+// ─── Skills ───
+export interface SkillContext {
+  name: string;
+  description: string;
+  content: string;
+}
+
 // ─── LLM ───
-export type LLMProviderName = 'anthropic' | 'openai' | 'ollama' | 'gemini' | 'claude-code';
+export type LLMProviderName = 'anthropic' | 'openai' | 'ollama' | 'gemini' | 'claude-code' | 'openrouter' | 'openai-compatible';
 
 export interface LLMProvider {
   name: string;

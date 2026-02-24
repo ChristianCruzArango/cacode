@@ -43,3 +43,11 @@ export class AnalysisError extends CACodeError {
     this.name = 'AnalysisError';
   }
 }
+
+export class RateLimitError extends LLMError {
+  constructor(message: string, cause?: Error) {
+    super(message, cause);
+    this.code = 'RATE_LIMIT';
+    this.name = 'RateLimitError';
+  }
+}

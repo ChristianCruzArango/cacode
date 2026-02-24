@@ -3,99 +3,55 @@ import path from 'node:path';
 import { logger } from '../utils/logger.js';
 import type { MCPRegistryEntry } from './types.js';
 
-interface RegistryCache {
-  timestamp: number;
-  entries: MCPRegistryEntry[];
-}
-
-const CACHE_TTL = 60 * 60 * 1000; // 1 hour
-
 export class MCPRegistry {
-  private cache: RegistryCache | null = null;
-  private cacheDir: string;
+  constructor() {}
 
-  constructor() {
-    this.cacheDir = path.join(process.env['HOME'] ?? process.env['USERPROFILE'] ?? '.', '.cacode', 'cache');
+  async getForLanguage(language: string): Promise<MCPRegistryEntry[]> {
+    const map = this.loadLanguageMap();
+    return map[language] ?? [];
+  }
+
+  async getForFramework(framework: string): Promise<MCPRegistryEntry[]> {
+    const map = this.loadFrameworkMap();
+    return map[framework] ?? [];
+  }
+
+  async getForDatabase(dbType: string): Promise<MCPRegistryEntry[]> {
+    const map = this.loadDatabaseMap();
+    return map[dbType] ?? [];
   }
 
   async search(query: string): Promise<MCPRegistryEntry[]> {
     if (!query) return [];
-    const all = await this.listAll();
+    const all = this.loadAllBundled();
     const q = query.toLowerCase();
     return all.filter(entry =>
       (entry.name ?? '').toLowerCase().includes(q) ||
       (entry.description ?? '').toLowerCase().includes(q) ||
-      entry.languages?.some(l => (l ?? '').toLowerCase().includes(q)) ||
-      entry.databases?.some(d => (d ?? '').toLowerCase().includes(q)) ||
       entry.tags?.some(t => (t ?? '').toLowerCase().includes(q)),
     );
   }
 
-  async listAll(): Promise<MCPRegistryEntry[]> {
-    // Check memory cache
-    if (this.cache && Date.now() - this.cache.timestamp < CACHE_TTL) {
-      return this.cache.entries;
-    }
-
-    // Try remote registry first
-    try {
-      const entries = await this.fetchRemote();
-      this.cache = { timestamp: Date.now(), entries };
-      this.saveDiskCache(entries);
-      return entries;
-    } catch (err) {
-      logger.debug(`Remote registry unavailable: ${(err as Error).message}`);
-    }
-
-    // Fall back to disk cache
-    const diskCache = this.loadDiskCache();
-    if (diskCache) {
-      this.cache = { timestamp: Date.now(), entries: diskCache };
-      return diskCache;
-    }
-
-    // Fall back to bundled registry
-    return this.loadBundledRegistry();
-  }
-
-  async getForLanguage(language: string): Promise<MCPRegistryEntry[]> {
-    const bundled = this.loadLanguageMap();
-    return bundled[language] ?? [];
-  }
-
-  async getForDatabase(dbType: string): Promise<MCPRegistryEntry[]> {
-    const bundled = this.loadDatabaseMap();
-    return bundled[dbType] ?? [];
-  }
-
-  private async fetchRemote(): Promise<MCPRegistryEntry[]> {
-    const response = await fetch('https://registry.modelcontextprotocol.io/v0.1/servers', {
-      signal: AbortSignal.timeout(10000),
-    });
-    if (!response.ok) {
-      throw new Error(`Registry HTTP ${response.status}`);
-    }
-    const data = await response.json() as { servers?: MCPRegistryEntry[] };
-    return data.servers ?? [];
-  }
-
-  private loadBundledRegistry(): MCPRegistryEntry[] {
+  private loadAllBundled(): MCPRegistryEntry[] {
     const langMap = this.loadLanguageMap();
     const dbMap = this.loadDatabaseMap();
     const entries: MCPRegistryEntry[] = [];
+    const seen = new Set<string>();
 
-    for (const [lang, servers] of Object.entries(langMap)) {
+    for (const servers of Object.values(langMap)) {
       for (const server of servers) {
-        if (!entries.find(e => e.name === server.name)) {
-          entries.push({ ...server, languages: [lang] });
+        if (!seen.has(server.name)) {
+          seen.add(server.name);
+          entries.push(server);
         }
       }
     }
 
-    for (const [db, servers] of Object.entries(dbMap)) {
+    for (const servers of Object.values(dbMap)) {
       for (const server of servers) {
-        if (!entries.find(e => e.name === server.name)) {
-          entries.push({ ...server, databases: [db] });
+        if (!seen.has(server.name)) {
+          seen.add(server.name);
+          entries.push(server);
         }
       }
     }
@@ -103,62 +59,59 @@ export class MCPRegistry {
     return entries;
   }
 
-  private loadLanguageMap(): Record<string, MCPRegistryEntry[]> {
-    // Try file paths first, then fall back to embedded defaults
+  loadLanguageMap(): Record<string, MCPRegistryEntry[]> {
     const paths = [
       path.join(import.meta.dirname ?? __dirname, '..', 'mcp-registry', 'language-map.json'),
       path.join(import.meta.dirname ?? __dirname, '..', '..', 'mcp-registry', 'language-map.json'),
       path.join(process.cwd(), 'mcp-registry', 'language-map.json'),
     ];
     for (const p of paths) {
-      try { return JSON.parse(fs.readFileSync(p, 'utf-8')); } catch { /* next */ }
+      try {
+        const data = JSON.parse(fs.readFileSync(p, 'utf-8'));
+        logger.debug(`Loaded language-map from: ${p}`);
+        return data;
+      } catch { /* next */ }
     }
-    // Embedded fallback with verified real packages
+    // Embedded fallback — only verified packages
     return {
-      TypeScript: [{ name: 'eslint-mcp', description: 'ESLint linting via MCP', command: 'npx', args: ['-y', '-p', '@eslint/mcp@latest', 'mcp'], tags: ['linting'] }],
-      JavaScript: [{ name: 'eslint-mcp', description: 'ESLint linting via MCP', command: 'npx', args: ['-y', '-p', '@eslint/mcp@latest', 'mcp'], tags: ['linting'] }],
+      TypeScript: [{ name: 'eslint-mcp', description: 'ESLint linting via MCP', command: 'npx', args: ['-y', '@eslint/mcp@latest'], tags: ['linting'] }],
+      JavaScript: [{ name: 'eslint-mcp', description: 'ESLint linting via MCP', command: 'npx', args: ['-y', '@eslint/mcp@latest'], tags: ['linting'] }],
       Python: [],
     };
   }
 
-  private loadDatabaseMap(): Record<string, MCPRegistryEntry[]> {
+  loadFrameworkMap(): Record<string, MCPRegistryEntry[]> {
+    const paths = [
+      path.join(import.meta.dirname ?? __dirname, '..', 'mcp-registry', 'framework-map.json'),
+      path.join(import.meta.dirname ?? __dirname, '..', '..', 'mcp-registry', 'framework-map.json'),
+      path.join(process.cwd(), 'mcp-registry', 'framework-map.json'),
+    ];
+    for (const p of paths) {
+      try {
+        const data = JSON.parse(fs.readFileSync(p, 'utf-8'));
+        logger.debug(`Loaded framework-map from: ${p}`);
+        return data;
+      } catch { /* next */ }
+    }
+    return {};
+  }
+
+  loadDatabaseMap(): Record<string, MCPRegistryEntry[]> {
     const paths = [
       path.join(import.meta.dirname ?? __dirname, '..', 'mcp-registry', 'database-map.json'),
       path.join(import.meta.dirname ?? __dirname, '..', '..', 'mcp-registry', 'database-map.json'),
       path.join(process.cwd(), 'mcp-registry', 'database-map.json'),
     ];
     for (const p of paths) {
-      try { return JSON.parse(fs.readFileSync(p, 'utf-8')); } catch { /* next */ }
+      try {
+        const data = JSON.parse(fs.readFileSync(p, 'utf-8'));
+        logger.debug(`Loaded database-map from: ${p}`);
+        return data;
+      } catch { /* next */ }
     }
     // Embedded fallback
     return {
-      postgresql: [{ name: 'postgres-mcp', description: 'PostgreSQL via MCP', command: 'npx', args: ['-y', '-p', '@modelcontextprotocol/server-postgres', 'mcp-server-postgres'], tags: ['database'] }],
+      postgresql: [{ name: 'postgres-mcp', description: 'PostgreSQL via MCP', command: 'npx', args: ['-y', '@modelcontextprotocol/server-postgres'], tags: ['database'] }],
     };
-  }
-
-  private saveDiskCache(entries: MCPRegistryEntry[]): void {
-    try {
-      fs.mkdirSync(this.cacheDir, { recursive: true });
-      fs.writeFileSync(
-        path.join(this.cacheDir, 'registry.json'),
-        JSON.stringify({ timestamp: Date.now(), entries }),
-        'utf-8',
-      );
-    } catch {
-      // Non-critical
-    }
-  }
-
-  private loadDiskCache(): MCPRegistryEntry[] | null {
-    try {
-      const cachePath = path.join(this.cacheDir, 'registry.json');
-      const raw = JSON.parse(fs.readFileSync(cachePath, 'utf-8'));
-      if (Date.now() - raw.timestamp < CACHE_TTL) {
-        return raw.entries;
-      }
-    } catch {
-      // No cache
-    }
-    return null;
   }
 }

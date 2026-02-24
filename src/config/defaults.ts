@@ -1,4 +1,16 @@
 import type { CACodeConfig } from './types.js';
+import type { SupportedLanguage } from '../i18n/index.js';
+
+function detectSystemLanguage(): SupportedLanguage {
+  try {
+    const locale = Intl.DateTimeFormat().resolvedOptions().locale;
+    if (locale.startsWith('es')) return 'es';
+  } catch { /* fallback */ }
+  // Also check common env vars
+  const lang = process.env['LANG'] ?? process.env['LC_ALL'] ?? process.env['LANGUAGE'] ?? '';
+  if (lang.startsWith('es')) return 'es';
+  return 'en';
+}
 
 export const DEFAULT_CONFIG: CACodeConfig = {
   llm: {
@@ -27,6 +39,39 @@ export const DEFAULT_CONFIG: CACodeConfig = {
       'package-lock.json',
       'yarn.lock',
       'pnpm-lock.yaml',
+      // PHP / Laravel
+      'vendor/**',
+      'storage/**',
+      'public/build/**',
+      'public/vendor/**',
+      'public/hot',
+      'bootstrap/cache/**',
+      // Frontend frameworks build output
+      '.next/**',
+      '.nuxt/**',
+      '.svelte-kit/**',
+      '.angular/**',
+      'out/**',
+      // Compiled languages
+      'target/**',
+      'bin/**',
+      'obj/**',
+      // Python
+      '__pycache__/**',
+      '.venv/**',
+      'venv/**',
+      // Temp / cache / IDE
+      'tmp/**',
+      'temp/**',
+      'cache/**',
+      '.cache/**',
+      '.turbo/**',
+      '.idea/**',
+      '.vscode/**',
+      // Lock files
+      'composer.lock',
+      'Gemfile.lock',
+      'poetry.lock',
     ],
     include: ['**/*'],
     concurrency: 3,
@@ -49,5 +94,6 @@ export const DEFAULT_CONFIG: CACodeConfig = {
     openInBrowser: true,
     format: 'html',
     includeSourceCode: true,
+    language: detectSystemLanguage(),
   },
 };

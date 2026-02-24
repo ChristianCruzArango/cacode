@@ -46,4 +46,5 @@ export interface ReportConfig {
   openInBrowser: boolean;
   format: 'html' | 'json';
   includeSourceCode: boolean;
+  language?: 'en' | 'es';
 }

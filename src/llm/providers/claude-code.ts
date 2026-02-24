@@ -1,53 +1,39 @@
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
-import type { LLMProvider, AnalysisRequest, AnalysisResponse, Issue } from '../../types/index.js';
-import { buildAnalysisPrompt } from '../prompt-builder.js';
-import { LLMError } from '../../utils/errors.js';
+import type { LLMProvider, AnalysisRequest, AnalysisResponse, Issue, AnalysisCategory } from '../../types/index.js';
+import { buildAnalysisPrompt, buildCompactAnalysisPrompt } from '../prompt-builder.js';
+import { LLMError, RateLimitError } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
 
 const execAsync = promisify(exec);
 
-// Safety limits
-const MAX_PROMPT_SIZE = 50_000;    // chars per claude -p call
-const PROCESS_TIMEOUT = 300_000;   // 5 min timeout per call
+const MAX_PROMPT_SIZE = 30_000;
+const PROCESS_TIMEOUT = 180_000; // 3 min — cold start + large prompt needs headroom on Windows
+
 const RATE_LIMIT_PATTERNS = [
   /you've hit your limit/i,
   /rate limit/i,
   /too many requests/i,
   /usage limit/i,
   /overloaded/i,
+  /capacity/i,
 ];
 
-/**
- * Checks if Claude Code CLI is installed and accessible on PATH.
- * Does NOT check authentication status (that would require spawning a process).
- */
+function isRateLimitText(text: string): boolean {
+  return RATE_LIMIT_PATTERNS.some(p => p.test(text));
+}
+
 export async function isClaudeCodeAvailable(): Promise<boolean> {
   try {
-    const { stdout } = await execAsync('claude --version', {
-      timeout: 5_000,
-    });
+    const { stdout } = await execAsync('claude --version', { timeout: 5_000 });
     const hasVersion = /\d+\.\d+/.test(stdout);
-    if (hasVersion) {
-      logger.debug(`Claude Code detected: ${stdout.trim()}`);
-    }
+    if (hasVersion) logger.debug(`Claude Code detected: ${stdout.trim()}`);
     return hasVersion;
   } catch {
     return false;
   }
 }
 
-/**
- * LLM Provider that uses the locally installed Claude Code CLI (`claude -p`).
- *
- * Safety guarantees:
- * - NEVER touches ~/.claude/ files directly
- * - NEVER runs concurrent claude -p calls (sequential only)
- * - ALWAYS uses --output-format json for reliable error detection
- * - ALWAYS applies timeout to prevent hanging processes
- * - ALWAYS checks output for rate limit messages (exit code 0 bug)
- * - Truncates prompts to avoid the large-stdin empty-output bug
- */
 export class ClaudeCodeProvider implements LLMProvider {
   name = 'claude-code';
   private model: string;
@@ -57,27 +43,28 @@ export class ClaudeCodeProvider implements LLMProvider {
   }
 
   async analyze(request: AnalysisRequest): Promise<AnalysisResponse> {
-    const prompt = buildAnalysisPrompt(request.category, request.files, request.context);
+    // Use compact prompt for multi-category (much smaller → avoids timeouts)
+    const prompt = request.allCategories
+      ? buildCompactAnalysisPrompt(request.allCategories, request.files, request.context)
+      : buildAnalysisPrompt(request.category, request.files, request.context);
 
-    // Safety: truncate prompt if too large to avoid the empty-output bug
     const safePrompt = this.truncatePrompt(prompt);
 
     try {
       const result = await this.callClaude(safePrompt);
-      return this.parseResponse(result, request.category);
+      return request.allCategories
+        ? this.parseMultiCategoryResponse(result, request.allCategories)
+        : this.parseResponse(result, request.category);
     } catch (err) {
+      if (err instanceof RateLimitError) throw err;
       if (err instanceof LLMError) throw err;
-      throw new LLMError(
-        `Claude Code CLI error: ${(err as Error).message}`,
-        err as Error,
-      );
+      throw new LLMError(`Claude Code error: ${(err as Error).message}`, err as Error);
     }
   }
 
   private async callClaude(prompt: string): Promise<string> {
-    logger.debug(`Calling: claude -p --output-format json --model ${this.model}`);
+    logger.debug(`Claude -p --model ${this.model} (${Math.round(prompt.length / 1000)}k chars)`);
 
-    // Write prompt to a temp file to avoid shell escaping issues with large prompts
     const fs = await import('node:fs');
     const path = await import('node:path');
     const os = await import('node:os');
@@ -89,198 +76,277 @@ export class ClaudeCodeProvider implements LLMProvider {
     let stderr: string;
 
     try {
-      // Use shell via exec so Windows .cmd files are resolved
-      // Pipe the prompt file content via stdin to avoid argument length limits
       const cmd = `claude -p --output-format json --model ${this.model} --no-session-persistence --max-turns 1 < "${tmpFile}"`;
-
-      // Remove CLAUDECODE env var so the subprocess doesn't think it's nested
       const childEnv = { ...process.env };
       delete childEnv['CLAUDECODE'];
 
       const result = await execAsync(cmd, {
         timeout: PROCESS_TIMEOUT,
-        maxBuffer: 10 * 1024 * 1024, // 10 MB
+        maxBuffer: 10 * 1024 * 1024,
         env: childEnv,
       });
       stdout = result.stdout;
       stderr = result.stderr;
     } catch (err: unknown) {
-      const execErr = err as { killed?: boolean; code?: string | number; stderr?: string };
+      const e = err as { killed?: boolean; code?: string | number; stderr?: string; stdout?: string };
 
-      // Timeout
-      if (execErr.killed) {
-        throw new LLMError(
-          'Claude Code process timed out. The analysis prompt may be too large or Claude Code may be unresponsive.',
-        );
+      if (e.killed) throw new LLMError('Claude Code timed out');
+
+      if (e.code === 'ENOENT' || (e.stderr && /not recognized|not found/i.test(e.stderr))) {
+        throw new LLMError('Claude Code CLI not found.');
       }
 
-      // Process error (not installed, permission denied, etc.)
-      if (execErr.code === 'ENOENT' || (execErr.stderr && /not recognized|not found/i.test(execErr.stderr))) {
-        throw new LLMError(
-          'Claude Code CLI not found. Make sure "claude" is installed and in your PATH.',
-        );
-      }
+      const errText = e.stdout ?? e.stderr ?? (err as Error).message;
+      if (isRateLimitText(errText)) throw new RateLimitError('Rate limit');
 
-      throw new LLMError(
-        `Claude Code process failed: ${execErr.stderr ?? (err as Error).message}`,
-      );
+      throw new LLMError(`Claude Code failed: ${e.stderr ?? (err as Error).message}`);
     } finally {
-      // Always clean up temp file
-      try {
-        const fs2 = await import('node:fs');
-        fs2.unlinkSync(tmpFile);
-      } catch { /* non-critical */ }
+      try { (await import('node:fs')).unlinkSync(tmpFile); } catch { /* ok */ }
     }
 
-    if (stderr) {
-      logger.debug(`Claude Code stderr: ${stderr.slice(0, 200)}`);
-    }
-
-    if (!stdout || stdout.trim().length === 0) {
-      throw new LLMError(
-        'Claude Code returned empty output. The prompt may be too large.',
-      );
-    }
-
-    // Safety: check for rate limit in output (exit code 0 bug)
-    this.checkForRateLimit(stdout);
+    if (stderr) logger.debug(`stderr: ${stderr.slice(0, 200)}`);
+    if (!stdout || stdout.trim().length === 0) throw new LLMError('Empty output.');
+    if (isRateLimitText(stdout)) throw new RateLimitError('Rate limit');
 
     return stdout;
-  }
-
-  private checkForRateLimit(output: string): void {
-    const lower = output.toLowerCase();
-    for (const pattern of RATE_LIMIT_PATTERNS) {
-      if (pattern.test(lower)) {
-        throw new LLMError(
-          'Claude Code hit a rate limit. Wait a moment and retry, or use a direct API key provider as fallback.',
-        );
-      }
-    }
   }
 
   private truncatePrompt(prompt: string): string {
     if (prompt.length <= MAX_PROMPT_SIZE) return prompt;
 
-    logger.debug(
-      `Truncating prompt from ${prompt.length} to ${MAX_PROMPT_SIZE} chars for claude -p safety`,
-    );
+    logger.debug(`Truncating ${prompt.length} → ${MAX_PROMPT_SIZE} chars`);
 
-    // Keep the instruction header AND the JSON response format instructions at the end
     const codeStart = prompt.indexOf('=== SOURCE CODE ===');
-    const responseFormatStart = prompt.lastIndexOf('Respond with a JSON object');
-
-    if (codeStart === -1) {
-      return prompt.slice(0, MAX_PROMPT_SIZE);
-    }
+    const responseStart = prompt.lastIndexOf('Respond with a JSON object');
+    if (codeStart === -1) return prompt.slice(0, MAX_PROMPT_SIZE);
 
     const header = prompt.slice(0, codeStart);
-    const footer = responseFormatStart !== -1 ? '\n\n' + prompt.slice(responseFormatStart) : '';
-    const codeSection = prompt.slice(codeStart, responseFormatStart !== -1 ? responseFormatStart : undefined);
+    const footer = responseStart !== -1 ? '\n\n' + prompt.slice(responseStart) : '';
+    const code = prompt.slice(codeStart, responseStart !== -1 ? responseStart : undefined);
     const remaining = MAX_PROMPT_SIZE - header.length - footer.length;
 
-    if (remaining <= 200) {
-      return (header + footer).slice(0, MAX_PROMPT_SIZE);
-    }
-
-    return header + codeSection.slice(0, remaining) + footer;
+    if (remaining <= 200) return (header + footer).slice(0, MAX_PROMPT_SIZE);
+    return header + code.slice(0, remaining) + footer;
   }
 
-  private parseResponse(rawOutput: string, category: string): AnalysisResponse {
+  /**
+   * Parse response for multi-category prompt (all categories in one call).
+   */
+  private parseMultiCategoryResponse(rawOutput: string, categories: AnalysisCategory[]): AnalysisResponse {
     try {
-      // claude -p --output-format json returns: { result: "...", session_id, cost_usd, ... }
-      const claudeResponse = JSON.parse(rawOutput);
+      const claudeResp = JSON.parse(rawOutput);
+      const resultText = claudeResp.result ?? claudeResp.text ?? rawOutput;
 
-      // The actual LLM response is in the `result` field
-      const resultText = claudeResponse.result ?? claudeResponse.text ?? rawOutput;
-
-      if (claudeResponse.is_error) {
-        throw new LLMError(`Claude Code returned an error: ${resultText}`);
+      if (claudeResp.is_error) throw new LLMError(`Error: ${resultText}`);
+      if (claudeResp.total_cost_usd !== undefined) {
+        logger.debug(`Cost: $${claudeResp.total_cost_usd}`);
       }
 
-      // Log cost for transparency
-      if (claudeResponse.total_cost_usd !== undefined) {
-        logger.debug(`Claude Code cost for ${category}: $${claudeResponse.total_cost_usd}`);
+      // If result is already a parsed object with results/issues, use it directly
+      if (typeof resultText === 'object' && resultText !== null) {
+        if (Array.isArray(resultText.results) || Array.isArray(resultText.issues)) {
+          return this.extractFromParsed(resultText, categories);
+        }
       }
 
-      // Now parse the LLM's actual analysis response from resultText
-      return this.parseAnalysisJSON(
-        typeof resultText === 'string' ? resultText : JSON.stringify(resultText),
-        category,
-      );
+      const text = typeof resultText === 'string' ? resultText : JSON.stringify(resultText);
+      return this.extractMultiCategory(text, categories);
     } catch (err) {
-      if (err instanceof LLMError) throw err;
-
-      // If the raw output isn't valid JSON wrapper, try parsing it directly as analysis
-      logger.debug('Claude output is not standard JSON wrapper, trying direct parse');
-      return this.parseAnalysisJSON(rawOutput, category);
+      if (err instanceof RateLimitError || err instanceof LLMError) throw err;
+      logger.debug('Not JSON wrapper, trying direct multi-cat parse');
+      return this.extractMultiCategory(rawOutput, categories);
     }
   }
 
-  private parseAnalysisJSON(text: string, category: string): AnalysisResponse {
-    try {
-      // Try to extract JSON from the response - look for the outermost { } with "issues"
-      let parsed: Record<string, unknown> | null = null;
+  /**
+   * Try to extract JSON from text using multiple strategies.
+   */
+  private extractJSON(text: string): any {
+    // Strategy 1: Direct JSON parse
+    try { return JSON.parse(text); } catch { /* not pure JSON */ }
 
-      // Strategy 1: Try parsing the whole text as JSON
-      try {
-        parsed = JSON.parse(text);
-      } catch { /* not pure JSON */ }
+    // Strategy 2: Strip markdown code fences (```json ... ``` or ``` ... ```)
+    const fenceMatch = text.match(/```(?:json)?\s*\n?([\s\S]*?)```/);
+    if (fenceMatch) {
+      try { return JSON.parse(fenceMatch[1]!.trim()); } catch { /* bad JSON in fence */ }
+    }
 
-      // Strategy 2: Find JSON block containing "issues"
-      if (!parsed) {
-        const jsonMatch = text.match(/\{[\s\S]*"issues"[\s\S]*\}/);
-        if (jsonMatch) {
-          try { parsed = JSON.parse(jsonMatch[0]); } catch { /* bad match */ }
+    // Strategy 3: Find JSON object starting with {"results" (non-greedy balanced)
+    const resultsStart = text.indexOf('{"results"');
+    if (resultsStart !== -1) {
+      const candidate = this.extractBalancedJSON(text, resultsStart);
+      if (candidate) try { return JSON.parse(candidate); } catch { /* bad */ }
+    }
+
+    // Strategy 4: Find JSON object starting with {"issues"
+    const issuesStart = text.indexOf('{"issues"');
+    if (issuesStart !== -1) {
+      const candidate = this.extractBalancedJSON(text, issuesStart);
+      if (candidate) try { return JSON.parse(candidate); } catch { /* bad */ }
+    }
+
+    // Strategy 5: Find any JSON object (first { to its matching })
+    const firstBrace = text.indexOf('{');
+    if (firstBrace !== -1) {
+      const candidate = this.extractBalancedJSON(text, firstBrace);
+      if (candidate) try { return JSON.parse(candidate); } catch { /* bad */ }
+    }
+
+    return null;
+  }
+
+  /**
+   * Extract a balanced JSON object starting at position `start`.
+   * Counts braces to find the matching closing brace.
+   */
+  private extractBalancedJSON(text: string, start: number): string | null {
+    let depth = 0;
+    let inString = false;
+    let escape = false;
+
+    for (let i = start; i < text.length; i++) {
+      const ch = text[i];
+
+      if (escape) { escape = false; continue; }
+      if (ch === '\\' && inString) { escape = true; continue; }
+
+      if (ch === '"' && !escape) { inString = !inString; continue; }
+      if (inString) continue;
+
+      if (ch === '{') depth++;
+      else if (ch === '}') {
+        depth--;
+        if (depth === 0) return text.slice(start, i + 1);
+      }
+    }
+
+    return null; // unbalanced
+  }
+
+  private extractMultiCategory(text: string, categories: AnalysisCategory[]): AnalysisResponse {
+    const parsed = this.extractJSON(text);
+
+    if (!parsed) {
+      logger.warn(`Could not parse multi-category response (${text.length} chars)`);
+      logger.warn(`Response preview: ${text.slice(0, 300).replace(/\n/g, '\\n')}`);
+      return { issues: [], summary: '', score: 50 };
+    }
+
+    return this.extractFromParsed(parsed, categories);
+  }
+
+  private extractFromParsed(parsed: any, categories: AnalysisCategory[]): AnalysisResponse {
+
+    // Unwrap Claude Code JSON wrapper: {"type":"result","result":"..."} or {"result":"...","is_error":false}
+    if (parsed.result !== undefined && !Array.isArray(parsed.results) && (parsed.type === 'result' || parsed.is_error !== undefined)) {
+      const inner = typeof parsed.result === 'string'
+        ? this.extractJSON(parsed.result)
+        : parsed.result;
+      if (inner && typeof inner === 'object') {
+        return this.extractFromParsed(inner, categories);
+      }
+    }
+
+    // Multi-category format: { results: [{ category, score, issues }, ...] }
+    if (Array.isArray(parsed.results)) {
+      const allIssues: Issue[] = [];
+      let totalScore = 0;
+      let scoreCount = 0;
+
+      for (const r of parsed.results) {
+        const cat = r.category as AnalysisCategory;
+        const score = Number(r.score) || 50;
+        totalScore += score;
+        scoreCount++;
+
+        for (const issue of r.issues ?? []) {
+          allIssues.push({
+            id: issue.id ?? `llm-${cat}-${allIssues.length}`,
+            category: categories.includes(cat) ? cat : 'best-practices',
+            severity: issue.severity ?? 'info',
+            title: issue.title ?? 'Issue',
+            description: issue.description ?? '',
+            suggestion: issue.suggestion ?? '',
+            filePath: issue.filePath ?? '',
+            startLine: issue.startLine,
+            endLine: issue.endLine,
+            codeSnippet: issue.codeSnippet,
+            source: 'llm',
+          });
         }
       }
 
-      // Strategy 3: Find any JSON block with braces
-      if (!parsed) {
-        const jsonMatch = text.match(/\{[\s\S]*\}/);
-        if (jsonMatch) {
-          try { parsed = JSON.parse(jsonMatch[0]); } catch { /* bad match */ }
-        }
-      }
+      return {
+        issues: allIssues,
+        summary: `Analyzed ${scoreCount} categories`,
+        score: scoreCount > 0 ? Math.round(totalScore / scoreCount) : 50,
+      };
+    }
 
-      if (!parsed) {
-        logger.warn(`Could not find JSON in Claude Code response for ${category}`);
-        return { issues: [], summary: 'No issues found', score: 100 };
-      }
-      const issues: Issue[] = (parsed.issues ?? []).map(
-        (issue: Record<string, unknown>, idx: number) => ({
-          id: (issue.id as string) ?? `${category}-${idx}`,
-          category: category,
-          severity: issue.severity ?? 'info',
-          title: issue.title ?? 'Unknown issue',
-          description: issue.description ?? '',
-          suggestion: issue.suggestion ?? '',
-          filePath: issue.filePath ?? '',
-          startLine: issue.startLine as number | undefined,
-          endLine: issue.endLine as number | undefined,
-          codeSnippet: issue.codeSnippet as string | undefined,
-          source: 'llm' as const,
-          tableName: issue.tableName as string | undefined,
-          queryText: issue.queryText as string | undefined,
-        }),
-      );
+    // Fallback: single-category format { issues: [...] }
+    if (Array.isArray(parsed.issues)) {
+      const issues: Issue[] = parsed.issues.map((issue: any, idx: number) => ({
+        id: issue.id ?? `llm-${idx}`,
+        category: issue.category ?? 'best-practices',
+        severity: issue.severity ?? 'info',
+        title: issue.title ?? 'Issue',
+        description: issue.description ?? '',
+        suggestion: issue.suggestion ?? '',
+        filePath: issue.filePath ?? '',
+        startLine: issue.startLine,
+        endLine: issue.endLine,
+        codeSnippet: issue.codeSnippet,
+        source: 'llm' as const,
+      }));
 
       return {
         issues,
         summary: (parsed.summary as string) ?? '',
         score: Math.max(0, Math.min(100, Number(parsed.score) || 50)),
       };
-    } catch {
-      logger.warn(`Failed to parse Claude Code response for ${category}`);
-      return {
-        issues: [],
-        summary: 'Analysis completed but response could not be parsed',
-        score: 50,
-      };
+    }
+
+    return { issues: [], summary: '', score: 50 };
+  }
+
+  private parseResponse(rawOutput: string, category: string): AnalysisResponse {
+    try {
+      const claudeResp = JSON.parse(rawOutput);
+      const resultText = claudeResp.result ?? claudeResp.text ?? rawOutput;
+      if (claudeResp.is_error) throw new LLMError(`Error: ${resultText}`);
+
+      const text = typeof resultText === 'string' ? resultText : JSON.stringify(resultText);
+      return this.parseSingleCategory(text, category);
+    } catch (err) {
+      if (err instanceof RateLimitError || err instanceof LLMError) throw err;
+      return this.parseSingleCategory(rawOutput, category);
     }
   }
 
-  async dispose(): Promise<void> {
-    // No cleanup needed - each call is a separate process
+  private parseSingleCategory(text: string, category: string): AnalysisResponse {
+    const parsed = this.extractJSON(text);
+    if (!parsed) return { issues: [], summary: '', score: 100 };
+
+    const issues: Issue[] = (parsed.issues ?? []).map((issue: any, idx: number) => ({
+      id: issue.id ?? `${category}-${idx}`,
+      category,
+      severity: issue.severity ?? 'info',
+      title: issue.title ?? 'Issue',
+      description: issue.description ?? '',
+      suggestion: issue.suggestion ?? '',
+      filePath: issue.filePath ?? '',
+      startLine: issue.startLine,
+      endLine: issue.endLine,
+      codeSnippet: issue.codeSnippet,
+      source: 'llm' as const,
+    }));
+
+    return {
+      issues,
+      summary: (parsed.summary as string) ?? '',
+      score: Math.max(0, Math.min(100, Number(parsed.score) || 50)),
+    };
   }
+
+  async dispose(): Promise<void> {}
 }

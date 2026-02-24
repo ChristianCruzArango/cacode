@@ -17,6 +17,22 @@ export function getGlobalConfigDir(): string {
   return path.join(home, '.cacode');
 }
 
+/**
+ * Load .env files early so process.env is populated
+ * before auto-detection runs. Safe to call multiple times
+ * (dotenv will not override existing vars).
+ */
+export function loadEnvFiles(projectPath: string): void {
+  const globalEnvPath = path.join(getGlobalConfigDir(), '.env');
+  if (fs.existsSync(globalEnvPath)) {
+    dotenv.config({ path: globalEnvPath });
+  }
+  const projectEnvPath = path.join(projectPath, '.env');
+  if (fs.existsSync(projectEnvPath)) {
+    dotenv.config({ path: projectEnvPath, override: false });
+  }
+}
+
 function deepMerge<T extends Record<string, unknown>>(target: T, ...sources: Partial<T>[]): T {
   const result = { ...target };
   for (const source of sources) {
@@ -57,6 +73,7 @@ function resolveEnvVars(obj: unknown): unknown {
 export interface CLIFlags {
   provider?: string;
   model?: string;
+  apiKey?: string;
   config?: string;
   output?: string;
   noBrowser?: boolean;
@@ -126,10 +143,11 @@ export function loadConfig(projectPath: string, flags: CLIFlags = {}): CACodeCon
   // 5. Build CLI flag overrides
   // ──────────────────────────────────────────────
   const cliOverrides: Record<string, unknown> = {};
-  if (flags.provider || flags.model) {
+  if (flags.provider || flags.model || flags.apiKey) {
     cliOverrides.llm = {
       ...(flags.provider ? { provider: flags.provider } : {}),
       ...(flags.model ? { model: flags.model } : {}),
+      ...(flags.apiKey ? { apiKey: flags.apiKey } : {}),
     };
   }
   if (flags.output || flags.noBrowser !== undefined || flags.format) {
@@ -158,15 +176,30 @@ export function loadConfig(projectPath: string, flags: CLIFlags = {}): CACodeCon
   }
   const llm = merged.llm as Record<string, unknown>;
   if (!llm.apiKey) {
-    const providerName = (llm.provider as string) ?? 'anthropic';
     const envKeyMap: Record<string, string> = {
       anthropic: 'ANTHROPIC_API_KEY',
       openai: 'OPENAI_API_KEY',
       gemini: 'GEMINI_API_KEY',
+      openrouter: 'OPENROUTER_API_KEY',
+      'openai-compatible': 'OPENAI_COMPATIBLE_API_KEY',
     };
+
+    const providerName = (llm.provider as string) ?? 'anthropic';
     const envKey = envKeyMap[providerName];
     if (envKey && process.env[envKey]) {
+      // Exact match: the configured provider has a matching API key
       llm.apiKey = process.env[envKey];
+    } else {
+      // Fallback: configured provider has no key — find any available key
+      // and switch provider automatically (e.g. config says anthropic but
+      // user only has OPENROUTER_API_KEY).
+      for (const [prov, eKey] of Object.entries(envKeyMap)) {
+        if (process.env[eKey]) {
+          llm.provider = prov;
+          llm.apiKey = process.env[eKey];
+          break;
+        }
+      }
     }
   }
 
